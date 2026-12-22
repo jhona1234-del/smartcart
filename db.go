@@ -15,7 +15,7 @@ import (
 )
 
 const (
-	AppVersion           = "1.3.2"
+	AppVersion           = "1.3.3"
 	DefaultHouseholdID   = "casa-principal"
 	DefaultHouseholdName = "Casa Principal"
 	TermsVersion         = "2026-12-17"
@@ -111,6 +111,7 @@ func createSchema(db *sql.DB) error {
 			id TEXT PRIMARY KEY,
 			name TEXT NOT NULL,
 			invite_code TEXT UNIQUE NOT NULL,
+			gemini_api_key TEXT NOT NULL DEFAULT '',
 			created_by TEXT NOT NULL,
 			created_at TEXT NOT NULL
 		);`,
@@ -220,12 +221,24 @@ func createSchema(db *sql.DB) error {
 			details TEXT NOT NULL,
 			created_at TEXT NOT NULL
 		);`,
+		`CREATE TABLE IF NOT EXISTS feedback_reports (
+			id TEXT PRIMARY KEY,
+			household_id TEXT NOT NULL DEFAULT '',
+			user_display TEXT NOT NULL DEFAULT '',
+			kind TEXT NOT NULL DEFAULT 'bug',
+			message TEXT NOT NULL,
+			contact TEXT NOT NULL DEFAULT '',
+			app_version TEXT NOT NULL DEFAULT '',
+			platform TEXT NOT NULL DEFAULT '',
+			created_at TEXT NOT NULL
+		);`,
 		`CREATE INDEX IF NOT EXISTS idx_list_household ON shopping_list_items(household_id, checked);`,
 		`CREATE INDEX IF NOT EXISTS idx_hist_household_item ON purchase_history(household_id, item_id, purchased_at);`,
 		`CREATE INDEX IF NOT EXISTS idx_hist_household_date ON purchase_history(household_id, purchased_at);`,
 		`CREATE INDEX IF NOT EXISTS idx_audit_household ON audit_logs(household_id, id DESC);`,
 		`CREATE INDEX IF NOT EXISTS idx_nfce_aliases_house ON nfce_aliases(household_id, raw_desc_norm);`,
 		`CREATE INDEX IF NOT EXISTS idx_nfce_imports_house ON nfce_imports(household_id, access_key);`,
+		`CREATE INDEX IF NOT EXISTS idx_feedback_created ON feedback_reports(created_at DESC);`,
 	}
 	for _, stmt := range stmts {
 		if _, err := db.Exec(stmt); err != nil {
@@ -265,6 +278,7 @@ func migrateSchema(db *sql.DB) error {
 		{"purchase_history", "note", "TEXT NOT NULL DEFAULT ''"},
 		{"stores", "cnpj", "TEXT NOT NULL DEFAULT ''"},
 		{"stores", "legal_name", "TEXT NOT NULL DEFAULT ''"},
+		{"households", "gemini_api_key", "TEXT NOT NULL DEFAULT ''"},
 	}
 	for _, c := range cols {
 		if err := ensureColumn(db, c[0], c[1], c[2]); err != nil {

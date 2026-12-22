@@ -1213,6 +1213,8 @@ type geminiItemEnhancement struct {
 	Note      string `json:"note"`
 }
 
+var defaultGeminiModels = []string{"gemini-3.1-flash-lite", "gemini-3-flash-preview", "gemini-flash-lite-latest", "gemini-2.5-flash"}
+
 func (app *App) geminiEndpointBase() string {
 	b := strings.TrimRight(strings.TrimSpace(app.geminiBaseURL), "/")
 	if b == "" {
@@ -1221,7 +1223,11 @@ func (app *App) geminiEndpointBase() string {
 	return b
 }
 
-func (app *App) callGeminiJSON(ctx context.Context, models []string, reqBody map[string]interface{}, timeout time.Duration) (string, error) {
+func (app *App) callGeminiJSON(ctx context.Context, apiKey string, models []string, reqBody map[string]interface{}, timeout time.Duration) (string, error) {
+	apiKey = strings.TrimSpace(apiKey)
+	if apiKey == "" {
+		return "", fmt.Errorf("chave Gemini vazia")
+	}
 	rawBody, err := json.Marshal(reqBody)
 	if err != nil {
 		return "", err
@@ -1229,7 +1235,7 @@ func (app *App) callGeminiJSON(ctx context.Context, models []string, reqBody map
 	var lastErr error
 	for _, model := range models {
 		cCtx, cancel := context.WithTimeout(ctx, timeout)
-		endpoint := app.geminiEndpointBase() + "/v1beta/models/" + url.PathEscape(model) + ":generateContent?key=" + url.QueryEscape(app.geminiAPIKey)
+		endpoint := app.geminiEndpointBase() + "/v1beta/models/" + url.PathEscape(model) + ":generateContent?key=" + url.QueryEscape(apiKey)
 		req, err := http.NewRequestWithContext(cCtx, http.MethodPost, endpoint, bytes.NewReader(rawBody))
 		if err != nil {
 			cancel()
@@ -1284,8 +1290,8 @@ func (app *App) callGeminiJSON(ctx context.Context, models []string, reqBody map
 	return "", lastErr
 }
 
-func (app *App) geminiSemanticBoost(ctx context.Context, unmatched []NFCeReconciledItem, catalog []CatalogItemView) (map[int]geminiItemEnhancement, bool) {
-	if app.geminiAPIKey == "" || len(unmatched) == 0 {
+func (app *App) geminiSemanticBoost(ctx context.Context, apiKey string, unmatched []NFCeReconciledItem, catalog []CatalogItemView) (map[int]geminiItemEnhancement, bool) {
+	if strings.TrimSpace(apiKey) == "" || len(unmatched) == 0 {
 		return nil, false
 	}
 	type catRef struct {
@@ -1327,7 +1333,7 @@ func (app *App) geminiSemanticBoost(ctx context.Context, unmatched []NFCeReconci
 		},
 	}
 
-	txt, err := app.callGeminiJSON(ctx, []string{"gemini-2.5-flash-lite", "gemini-2.5-flash", "gemini-2.0-flash"}, reqBody, 12*time.Second)
+	txt, err := app.callGeminiJSON(ctx, apiKey, defaultGeminiModels, reqBody, 12*time.Second)
 	if err != nil {
 		return nil, false
 	}
@@ -1372,10 +1378,10 @@ func (app *App) geminiSemanticBoost(ctx context.Context, unmatched []NFCeReconci
 	return out, len(out) > 0
 }
 
-func (app *App) parseNFCeWithGeminiImage(ctx context.Context, imgBase64, mimeType string) (NFCeParsedReceipt, error) {
+func (app *App) parseNFCeWithGeminiImage(ctx context.Context, apiKey, imgBase64, mimeType string) (NFCeParsedReceipt, error) {
 	var rec NFCeParsedReceipt
-	if app.geminiAPIKey == "" {
-		return rec, fmt.Errorf("chave da API Gemini não configurada no add-on")
+	if strings.TrimSpace(apiKey) == "" {
+		return rec, fmt.Errorf("chave da API Gemini não configurada para esta Casa")
 	}
 	cleanB64 := strings.TrimSpace(imgBase64)
 	if idx := strings.Index(cleanB64, ","); idx >= 0 && strings.HasPrefix(strings.ToLower(cleanB64[:idx]), "data:") {
@@ -1415,7 +1421,7 @@ func (app *App) parseNFCeWithGeminiImage(ctx context.Context, imgBase64, mimeTyp
 		},
 	}
 
-	txt, err := app.callGeminiJSON(ctx, []string{"gemini-2.5-flash", "gemini-2.5-flash-lite", "gemini-2.0-flash"}, reqBody, 25*time.Second)
+	txt, err := app.callGeminiJSON(ctx, apiKey, defaultGeminiModels, reqBody, 25*time.Second)
 	if err != nil {
 		return rec, fmt.Errorf("erro ao ler foto da nota com Gemini IA: %w", err)
 	}
@@ -1783,10 +1789,11 @@ func (app *App) reconcileNFCe(ctx context.Context, householdID string, parsed NF
 		reconciled = append(reconciled, rec)
 	}
 
-	// Tier 3: Optional Gemini boost (matching + clean naming/category/note)
+	// Tier 3: Optional Gemini boost (matching + clean naming/category/note) — strictly per household
+	gKey, _, _ := app.resolveHouseholdGeminiKey(householdID)
 	geminiUsed := false
-	if len(needsGemini) > 0 && app.geminiAPIKey != "" {
-		gEnh, used := app.geminiSemanticBoost(ctx, needsGemini, catalog)
+	if len(needsGemini) > 0 && gKey != "" {
+		gEnh, used := app.geminiSemanticBoost(ctx, gKey, needsGemini, catalog)
 		geminiUsed = used
 		for idx, enh := range gEnh {
 			if idx < 0 || idx >= len(reconciled) {
@@ -1962,11 +1969,12 @@ func (app *App) handleNFCeParse(w http.ResponseWriter, r *http.Request) {
 
 	switch {
 	case strings.TrimSpace(req.ImageBase64) != "":
-		if app.geminiAPIKey == "" {
-			writeErr(w, http.StatusBadRequest, "Configure a chave Gemini (gemini_api_key) no add-on para ler fotos da nota com IA.")
+		gKey, _, _ := app.resolveHouseholdGeminiKey(ctxAuth.HouseholdID)
+		if gKey == "" {
+			writeErr(w, http.StatusBadRequest, "Configure a chave gratuita da IA Gemini da sua Casa na aba Família para ler fotos da nota com IA (ou use o QR Code da nota).")
 			return
 		}
-		parsed, err = app.parseNFCeWithGeminiImage(r.Context(), req.ImageBase64, req.ImageMime)
+		parsed, err = app.parseNFCeWithGeminiImage(r.Context(), gKey, req.ImageBase64, req.ImageMime)
 	case strings.TrimSpace(req.RawText) != "":
 		parsed, err = parseNFCePlainText(req.RawText)
 	case strings.TrimSpace(req.RawHTML) != "":

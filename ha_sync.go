@@ -91,7 +91,14 @@ func (app *App) pushHASensor() {
 }
 
 func (app *App) sendHerbieMessage(message string) (string, error) {
-	target := strings.TrimSpace(app.herbieTarget)
+	return app.sendHerbieMessageToTarget("", message)
+}
+
+func (app *App) sendHerbieMessageToTarget(targetOverride, message string) (string, error) {
+	target := strings.TrimSpace(targetOverride)
+	if target == "" {
+		target = strings.TrimSpace(app.herbieTarget)
+	}
 	if target == "" {
 		target = "todos"
 	}
@@ -226,12 +233,41 @@ func (app *App) notifyHerbieNewURL(publicURL string, force bool) (string, error)
 	return "", lastErr
 }
 
+func (app *App) notifyAdminFeedback(kind, userDisplay, contact, platform, message string) {
+	label := "🐛 Bug Reportado"
+	if kind == "idea" {
+		label = "💡 Sugestão de Melhoria"
+	}
+	sender := strings.TrimSpace(userDisplay)
+	if sender == "" {
+		sender = "Anônimo"
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "🛒 **SmartCart v%s — %s**\n\n", AppVersion, label)
+	fmt.Fprintf(&b, "👤 **De:** %s\n", sender)
+	if p := strings.TrimSpace(platform); p != "" {
+		fmt.Fprintf(&b, "📱 **Plataforma:** %s\n", p)
+	}
+	if c := strings.TrimSpace(contact); c != "" {
+		fmt.Fprintf(&b, "📬 **Contato:** %s\n", c)
+	}
+	fmt.Fprintf(&b, "\n%s", strings.TrimSpace(message))
+	if _, err := app.sendHerbieMessageToTarget("admin", b.String()); err != nil {
+		log.Printf("SmartCart: aviso de feedback via Herbie (admin) não enviado: %v", err)
+	}
+}
+
 func (app *App) handleNotifyHerbieTunnel(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		writeErr(w, http.StatusMethodNotAllowed, "Método não permitido")
 		return
 	}
-	if _, ok := app.requireApprovedHousehold(w, r); !ok {
+	ctx, ok := app.requireApprovedHousehold(w, r)
+	if !ok {
+		return
+	}
+	if ctx.HouseholdID != DefaultHouseholdID {
+		writeErr(w, http.StatusForbidden, "Notificação via Herbie disponível apenas para a Casa Principal.")
 		return
 	}
 	u := app.getPublicURL()

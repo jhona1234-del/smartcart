@@ -24,6 +24,7 @@ func setupTestApp(t *testing.T) (*App, http.Handler) {
 	t.Cleanup(func() { _ = db.Close() })
 	app := newApp(db, "test-internal-api-key-32bytes-minimum!!", true)
 	app.authLimiter = newRateLimiter(0)
+	app.feedbackLimiter = newRateLimiter(0)
 	return app, app.routes()
 }
 
@@ -1147,10 +1148,9 @@ func TestGeminiBoostAndVisionMock(t *testing.T) {
 	}))
 	defer ts.Close()
 
-	app.geminiAPIKey = "test-key"
+	app.geminiAPIKey = "addon-default-key-123456"
 	app.geminiBaseURL = ts.URL
 
-	// 1. Test semantic boost + clean naming/category/note
 	receiptHTML := `<html><body>
 		<div id="u20">MERCADO TESTE</div>
 		<table id="tabResult">
@@ -1160,6 +1160,53 @@ func TestGeminiBoostAndVisionMock(t *testing.T) {
 		<div id="totalNota"><span class="totalNumb txtMax">28,40</span></div>
 	</body></html>`
 
+	// 0a. External household MUST NOT consume the add-on's default Gemini key
+	rNoKey := doReq(t, h, "POST", "/api/v1/nfce/parse", tok, map[string]interface{}{"raw_html": receiptHTML})
+	if rNoKey.Code != http.StatusOK {
+		t.Fatalf("parse without house key failed: %d %s", rNoKey.Code, rNoKey.Body.String())
+	}
+	var prNoKey NFCeParseResponse
+	_ = json.Unmarshal(rNoKey.Body.Bytes(), &prNoKey)
+	if prNoKey.GeminiUsed {
+		t.Fatalf("external household must NOT use add-on default Gemini key!")
+	}
+	rImgNoKey := doReq(t, h, "POST", "/api/v1/nfce/parse", tok, map[string]interface{}{
+		"image_base64": "data:image/jpeg;base64,/9j/4AAQSkZJRg==",
+		"image_mime":   "image/jpeg",
+	})
+	if rImgNoKey.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for external household image OCR without own key, got %d %s", rImgNoKey.Code, rImgNoKey.Body.String())
+	}
+
+	// 0b. Default household (Casa Principal via X-API-Key) continues using add-on key
+	reqMeDefault := httptest.NewRequest("GET", "/api/v1/me", nil)
+	reqMeDefault.Header.Set("X-API-Key", app.internalKey)
+	recMeDefault := httptest.NewRecorder()
+	h.ServeHTTP(recMeDefault, reqMeDefault)
+	var meDefault map[string]interface{}
+	_ = json.Unmarshal(recMeDefault.Body.Bytes(), &meDefault)
+	if meDefault["gemini_enabled"] != true || meDefault["gemini_source"] != "addon" {
+		t.Fatalf("expected DefaultHouseholdID to use addon key, got enabled=%v source=%v", meDefault["gemini_enabled"], meDefault["gemini_source"])
+	}
+
+	// 0c. External household configures its OWN Gemini key -> masked in /api/v1/me
+	rSetKey := doReq(t, h, "POST", "/api/v1/households/gemini-key", tok, map[string]interface{}{
+		"gemini_api_key": "house-gemini-secret-key-1234",
+	})
+	if rSetKey.Code != http.StatusOK {
+		t.Fatalf("set household gemini key failed: %d %s", rSetKey.Code, rSetKey.Body.String())
+	}
+	rMeExt := doReq(t, h, "GET", "/api/v1/me", tok, nil)
+	var meExt map[string]interface{}
+	_ = json.Unmarshal(rMeExt.Body.Bytes(), &meExt)
+	if meExt["gemini_enabled"] != true || meExt["gemini_source"] != "household" {
+		t.Fatalf("expected household gemini active, got enabled=%v source=%v", meExt["gemini_enabled"], meExt["gemini_source"])
+	}
+	if masked, _ := meExt["gemini_key_masked"].(string); masked == "" || strings.Contains(masked, "secret") {
+		t.Fatalf("expected masked gemini key without raw secret, got %q", masked)
+	}
+
+	// 1. Test semantic boost + clean naming/category/note with household key
 	rParse := doReq(t, h, "POST", "/api/v1/nfce/parse", tok, map[string]interface{}{"raw_html": receiptHTML})
 	if rParse.Code != http.StatusOK {
 		t.Fatalf("parse with gemini boost failed: %d %s", rParse.Code, rParse.Body.String())
@@ -1231,7 +1278,7 @@ func TestHerbieTunnelNotification(t *testing.T) {
 		t.Fatalf("expected 2 messages with new URL, got %+v", received)
 	}
 
-	// Manual force endpoint resends active URL on demand
+	// External household must get 403 on manual notify-herbie
 	rReg := doReq(t, h, "POST", "/api/v1/auth/register", "", map[string]interface{}{
 		"username": "herbie_u", "display_name": "HerbieTest", "password": "SenhaForte123", "accept_terms": true, "household_name": "Casa Herbie",
 	})
@@ -1239,12 +1286,112 @@ func TestHerbieTunnelNotification(t *testing.T) {
 		Token string `json:"token"`
 	}
 	_ = json.Unmarshal(rReg.Body.Bytes(), &reg)
-	rForce := doReq(t, h, "POST", "/api/v1/tunnel/notify-herbie", reg.Token, nil)
-	if rForce.Code != http.StatusOK {
-		t.Fatalf("manual notify-herbie failed: %d %s", rForce.Code, rForce.Body.String())
+	rForceExt := doReq(t, h, "POST", "/api/v1/tunnel/notify-herbie", reg.Token, nil)
+	if rForceExt.Code != http.StatusForbidden {
+		t.Fatalf("external household expected 403 on notify-herbie, got %d %s", rForceExt.Code, rForceExt.Body.String())
+	}
+
+	// Default household (via X-API-Key) resends active URL on demand
+	reqForce := httptest.NewRequest("POST", "/api/v1/tunnel/notify-herbie", nil)
+	reqForce.Header.Set("X-API-Key", app.internalKey)
+	recForce := httptest.NewRecorder()
+	h.ServeHTTP(recForce, reqForce)
+	if recForce.Code != http.StatusOK {
+		t.Fatalf("manual notify-herbie for DefaultHouseholdID failed: %d %s", recForce.Code, recForce.Body.String())
 	}
 	if len(received) != 3 {
 		t.Fatalf("expected 3 messages after manual resend, got %d", len(received))
+	}
+}
+
+func TestFeedbackAndAnonymousAdminMetrics(t *testing.T) {
+	app, h := setupTestApp(t)
+	var mu sync.Mutex
+	var gotTarget, gotMsg string
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var payload map[string]string
+		_ = json.NewDecoder(r.Body).Decode(&payload)
+		mu.Lock()
+		gotTarget = payload["target"]
+		gotMsg = payload["message"]
+		mu.Unlock()
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(`{"success":true}`))
+	}))
+	defer ts.Close()
+	app.herbieAPIURL = ts.URL + "/api/send_telegram"
+
+	// External household user registers and adds a private shopping item
+	rExt := doReq(t, h, "POST", "/api/v1/auth/register", "", map[string]interface{}{
+		"username": "ext_tester", "display_name": "Testador Externo", "password": "SenhaForte123", "accept_terms": true, "household_name": "Casa Secreta",
+	})
+	var extReg struct {
+		Token string `json:"token"`
+	}
+	_ = json.Unmarshal(rExt.Body.Bytes(), &extReg)
+	_ = doReq(t, h, "POST", "/api/v1/list/items", extReg.Token, map[string]interface{}{
+		"name": "ItemSuperPrivadoXYZ", "planned_qty": 1, "unit": "un",
+	})
+
+	// 1. Submit feedback (bug/idea) -> persists & notifies Herbie target="admin"
+	rFB := doReq(t, h, "POST", "/api/v1/feedback", extReg.Token, map[string]interface{}{
+		"kind":     "idea",
+		"message":  "Seria ótimo exportar em CSV também!",
+		"contact":  "@testador",
+		"platform": "iOS PWA",
+	})
+	if rFB.Code != http.StatusCreated {
+		t.Fatalf("POST /api/v1/feedback failed: %d %s", rFB.Code, rFB.Body.String())
+	}
+
+	deadline := time.Now().Add(500 * time.Millisecond)
+	for time.Now().Before(deadline) {
+		mu.Lock()
+		ok := gotTarget != ""
+		mu.Unlock()
+		if ok {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	mu.Lock()
+	targetSnap, msgSnap := gotTarget, gotMsg
+	mu.Unlock()
+	if targetSnap != "admin" || !strings.Contains(msgSnap, "exportar em CSV") {
+		t.Fatalf("expected Herbie admin feedback alert, got target=%q msg=%q", targetSnap, msgSnap)
+	}
+
+	// 2. External household MUST receive 403 on /api/v1/admin/metrics
+	rMetricsExt := doReq(t, h, "GET", "/api/v1/admin/metrics", extReg.Token, nil)
+	if rMetricsExt.Code != http.StatusForbidden {
+		t.Fatalf("external user expected 403 on /api/v1/admin/metrics, got %d %s", rMetricsExt.Code, rMetricsExt.Body.String())
+	}
+
+	// 3. Instance owner (Casa Principal via X-API-Key) receives aggregate anonymous counts only
+	reqM := httptest.NewRequest("GET", "/api/v1/admin/metrics", nil)
+	reqM.Header.Set("X-API-Key", app.internalKey)
+	recM := httptest.NewRecorder()
+	h.ServeHTTP(recM, reqM)
+	if recM.Code != http.StatusOK {
+		t.Fatalf("admin metrics failed: %d %s", recM.Code, recM.Body.String())
+	}
+	rawBody := recM.Body.String()
+	if strings.Contains(rawBody, "Casa Secreta") || strings.Contains(rawBody, "ItemSuperPrivadoXYZ") {
+		t.Fatalf("privacy leak in /api/v1/admin/metrics: %s", rawBody)
+	}
+	var metrics struct {
+		TotalHouseholds    int `json:"total_households"`
+		ExternalHouseholds int `json:"external_households"`
+		TotalUsers         int `json:"total_users"`
+		FeedbackCount      int `json:"feedback_count"`
+		RecentFeedback     []struct {
+			Kind    string `json:"kind"`
+			Message string `json:"message"`
+		} `json:"recent_feedback"`
+	}
+	_ = json.Unmarshal(recM.Body.Bytes(), &metrics)
+	if metrics.TotalHouseholds != 2 || metrics.ExternalHouseholds != 1 || metrics.TotalUsers != 1 || metrics.FeedbackCount != 1 || len(metrics.RecentFeedback) != 1 {
+		t.Fatalf("unexpected metrics payload: %+v", metrics)
 	}
 }
 

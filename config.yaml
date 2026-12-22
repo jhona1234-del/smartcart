@@ -1,6 +1,6 @@
 name: "SmartCart - Lista & Preços"
 description: "Lista de compras inteligente com histórico de preços, ciclo de duração, previsão anual, multi-família e conformidade LGPD"
-version: "1.3.2"
+version: "1.3.3"
 slug: "smartcart"
 init: false
 arch:

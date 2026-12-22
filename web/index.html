@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-  <meta name="theme-color" content="#0f172a">
+  <meta name="theme-color" content="#0b1220">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -31,32 +31,67 @@
       --blue: #38bdf8;
       --blue-soft: rgba(56, 189, 248, 0.15);
       --radius: 14px;
+      --safe-top: env(safe-area-inset-top, 0px);
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+      --hdr-pad-top: max(10px, calc(var(--safe-top) - 5px));
+      --nav-pad-bottom: max(6px, calc(var(--safe-bottom) - 14px));
     }
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html {
+      background-color: #0b1220;
+    }
     body {
       margin: 0;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       background: var(--bg);
       color: var(--text);
-      padding-bottom: calc(88px + env(safe-area-inset-bottom, 0px));
+      padding-bottom: calc(64px + var(--nav-pad-bottom));
       overscroll-behavior-y: contain;
     }
     header {
-      position: sticky;
+      position: fixed;
       top: 0;
-      z-index: 20;
-      background: rgba(11, 18, 32, 0.94);
-      backdrop-filter: blur(10px);
+      left: 0;
+      right: 0;
+      z-index: 25;
+      background: rgba(11, 18, 32, 0.96);
+      -webkit-backdrop-filter: blur(14px);
+      backdrop-filter: blur(14px);
       border-bottom: 1px solid var(--border);
-      padding: calc(12px + env(safe-area-inset-top, 0px)) calc(16px + env(safe-area-inset-right, 0px)) 12px calc(16px + env(safe-area-inset-left, 0px));
+      padding: var(--hdr-pad-top) calc(14px + env(safe-area-inset-right, 0px)) 9px calc(14px + env(safe-area-inset-left, 0px));
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 10px;
+      gap: 8px;
     }
-    .brand { display: flex; align-items: center; gap: 10px; }
-    .brand h1 { margin: 0; font-size: 1.05rem; font-weight: 700; }
-    .brand small { display: block; color: var(--muted); font-size: 0.74rem; }
+    .brand { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; }
+    .brand-btn {
+      background: transparent;
+      border: none;
+      padding: 0;
+      color: inherit;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      text-align: left;
+      min-width: 0;
+      max-width: 100%;
+      cursor: pointer;
+    }
+    .brand-btn:active { opacity: 0.78; }
+    .brand-icon {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      flex: 0 0 36px;
+      display: block;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+      border: 1px solid rgba(56, 189, 248, 0.25);
+    }
+    .brand-text { min-width: 0; flex: 1; }
+    .brand h1 { margin: 0; font-size: 1.02rem; font-weight: 700; display: flex; align-items: center; gap: 5px; line-height: 1.15; }
+    .brand-info-badge { font-size: 0.72rem; color: var(--blue); font-weight: 600; opacity: 0.85; }
+    .brand small { display: block; color: var(--muted); font-size: 0.72rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px; }
     .pill {
       display: inline-flex;
       align-items: center;
@@ -74,7 +109,7 @@
     .pill.red { background: var(--red-soft); color: #fda4af; border-color: rgba(244,63,94,.4); }
     .pill.blue { background: var(--blue-soft); color: #7dd3fc; border-color: rgba(56,189,248,.4); }
 
-    main { max-width: 960px; margin: 0 auto; padding: 14px; }
+    main { max-width: 960px; margin: 0 auto; padding: calc(58px + var(--hdr-pad-top)) 14px 14px; }
     .card {
       background: var(--surface);
       border: 1px solid var(--border);
@@ -165,23 +200,24 @@
       right: 0;
       z-index: 30;
       background: rgba(11, 18, 32, 0.97);
-      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(14px);
+      backdrop-filter: blur(14px);
       border-top: 1px solid var(--border);
       display: grid;
       grid-template-columns: repeat(4, 1fr);
-      padding: 6px 4px calc(6px + env(safe-area-inset-bottom, 0px));
+      padding: 4px 4px var(--nav-pad-bottom);
     }
     nav.bottom-nav button {
       background: transparent;
       border: none;
       flex-direction: column;
       gap: 2px;
-      padding: 6px 4px calc(6px + env(safe-area-inset-bottom, 0px));
+      padding: 5px 4px;
       font-size: 0.72rem;
       color: var(--muted);
     }
     nav.bottom-nav button.active { color: var(--green); }
-    nav.bottom-nav button span.ico { font-size: 1.2rem; }
+    nav.bottom-nav button span.ico { font-size: 1.18rem; line-height: 1.15; }
 
     .modal-backdrop {
       position: fixed;
@@ -191,7 +227,7 @@
       display: none;
       align-items: center;
       justify-content: center;
-      padding: 16px;
+      padding: calc(14px + var(--safe-top)) 14px calc(14px + var(--safe-bottom));
     }
     .modal-backdrop.open { display: flex; }
     .modal {
@@ -201,14 +237,14 @@
       border: 1px solid var(--border);
       border-radius: 16px;
       padding: 18px;
-      max-height: 88vh;
+      max-height: calc(100dvh - 28px - var(--safe-top) - var(--safe-bottom));
       overflow-y: auto;
     }
     .modal h3 { margin: 0 0 12px; font-size: 1.05rem; }
     .hidden { display: none !important; }
     .toast {
       position: fixed;
-      top: calc(66px + env(safe-area-inset-top, 0px));
+      top: calc(56px + var(--hdr-pad-top));
       left: 50%;
       transform: translateX(-50%);
       z-index: 60;
@@ -219,6 +255,14 @@
       border-radius: 999px;
       font-size: 0.84rem;
       box-shadow: 0 10px 25px rgba(0,0,0,.45);
+    }
+    .about-links { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 14px; }
+    .about-links a { text-decoration: none; display: block; }
+    .about-links a button { width: 100%; }
+    .fb-kind-toggle { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; margin-bottom: 8px; }
+    .metrics-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; }
+    @media (max-width: 480px) {
+      .metrics-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
     .modal.wide { max-width: 620px; }
     .qty-stepper { display: flex; align-items: center; gap: 4px; margin-top: 4px; }
@@ -304,13 +348,15 @@
 <body>
   <header>
     <div class="brand">
-      <span style="font-size:1.5rem">🛒</span>
-      <div>
-        <h1>SmartCart</h1>
-        <small id="hdr-sub">Carregando...</small>
-      </div>
+      <button type="button" class="brand-btn" onclick="openAboutModal()" title="Sobre o SmartCart, Docs e Feedback" aria-label="Sobre o SmartCart, Docs e Feedback">
+        <img src="./apple-touch-icon.png" alt="SmartCart" class="brand-icon" width="36" height="36">
+        <div class="brand-text">
+          <h1>SmartCart <span class="brand-info-badge">ⓘ</span></h1>
+          <small id="hdr-sub">Carregando...</small>
+        </div>
+      </button>
     </div>
-    <div class="row" style="gap:6px">
+    <div class="row" style="gap:6px;flex:0 0 auto">
       <button id="install-app-btn" class="sm primary hidden" type="button" onclick="triggerInstallApp()">📲 Instalar App</button>
       <span id="offline-badge" class="pill green">Online</span>
       <button id="sync-btn" class="sm blue hidden" onclick="flushQueue()">Sincronizar (<span id="sync-cnt">0</span>)</button>
@@ -485,6 +531,37 @@
         <div id="house-switcher" style="margin-top:10px"></div>
       </div>
 
+      <div class="card" id="gemini-house-card">
+        <h2>
+          <span>✨ IA Gemini da Casa (Opcional)</span>
+          <span id="fam-gemini-badge" class="pill">Desativada</span>
+        </h2>
+        <p id="fam-gemini-status" style="font-size:.82rem;color:var(--muted);margin:0 0 10px;line-height:1.45">
+          Usada para ler fotos de cupons fiscais e identificar abreviações automaticamente. Cada Casa usa sua própria chave gratuita (a leitura de QR Code SEFAZ funciona sem chave).
+        </p>
+        <div id="fam-gemini-owner-wrap" class="hidden">
+          <div class="row" style="margin-bottom:8px">
+            <input id="fam-gemini-input" type="password" placeholder="Cole sua chave AIza... (Google AI Studio)" style="flex:1;min-width:180px" autocomplete="off">
+            <button class="primary sm" type="button" onclick="saveHouseholdGeminiKey()">💾 Salvar Chave</button>
+            <button class="danger sm hidden" id="fam-gemini-clear-btn" type="button" onclick="clearHouseholdGeminiKey()">🗑️ Remover</button>
+          </div>
+          <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener noreferrer" style="color:var(--blue);font-size:.78rem;text-decoration:none">🔑 Gerar chave gratuita no Google AI Studio ↗</a>
+        </div>
+      </div>
+
+      <div class="card hidden" id="admin-metrics-card">
+        <h2>
+          <span>📊 Métricas Anônimas &amp; Feedbacks</span>
+          <button class="sm" type="button" onclick="loadAdminMetrics()">🔄 Atualizar</button>
+        </h2>
+        <p style="font-size:.76rem;color:var(--muted);margin:0 0 10px">
+          Contagens 100% agregadas — listas, preços e nomes de outras casas permanecem privados e inacessíveis.
+        </p>
+        <div class="metrics-grid" id="admin-metrics-grid"></div>
+        <div style="font-size:.82rem;font-weight:700;margin:8px 0 6px">Feedbacks Recentes</div>
+        <div id="admin-feedback-list" style="font-size:.8rem;color:var(--muted)">Carregando...</div>
+      </div>
+
       <div class="card">
         <h2>🛡️ Privacidade &amp; LGPD (Lei 13.709/2018)</h2>
         <p style="font-size:.82rem;color:var(--muted);margin:0 0 12px">
@@ -492,6 +569,7 @@
         </p>
         <div class="row">
           <button class="blue" onclick="exportLGPD()">📥 Exportar Meus Dados (JSON)</button>
+          <button class="sm" type="button" onclick="openAboutModal()">💡 Sobre, GitHub &amp; Reportar Bug</button>
           <button class="sm hidden" id="audit-btn" onclick="openAuditModal()">📜 Auditoria</button>
           <button class="danger hidden" id="del-account-btn" onclick="deleteAccount()">🗑️ Excluir Conta</button>
           <button class="sm hidden" id="logout-btn" onclick="logout()">Sair</button>
@@ -739,6 +817,51 @@
     </div>
   </div>
 
+  <!-- Modal: Sobre o SmartCart, Docs & Feedback -->
+  <div class="modal-backdrop" id="about-modal" onclick="if(event.target===this)closeModal('about-modal')">
+    <div class="modal">
+      <div class="row" style="justify-content:space-between;margin-bottom:12px">
+        <div class="row" style="gap:10px">
+          <img src="./apple-touch-icon.png" alt="SmartCart" class="brand-icon" width="40" height="40">
+          <div>
+            <h3 style="margin:0">SmartCart</h3>
+            <div style="font-size:.76rem;color:var(--muted)">Lista &amp; Preços Inteligentes</div>
+          </div>
+        </div>
+        <span id="about-version-badge" class="pill blue">v1.3.3</span>
+      </div>
+      <p style="font-size:.84rem;color:var(--muted);margin:0 0 12px;line-height:1.45">
+        Aplicativo PWA de compras com histórico de preços, previsão de reposição, leitura de QR Code NFC-e e isolamento estrito por Casa (LGPD).
+      </p>
+      <div class="about-links">
+        <a href="https://lab.agfotografias.com.br" target="_blank" rel="noopener noreferrer">
+          <button type="button" class="sm blue">🧪 jhonatan.lab</button>
+        </a>
+        <a href="https://github.com/jhona1234-del/smartcart" target="_blank" rel="noopener noreferrer">
+          <button type="button" class="sm">🐙 GitHub Oficial</button>
+        </a>
+      </div>
+      <div style="border-top:1px solid var(--border);padding-top:12px">
+        <div style="font-weight:700;font-size:.9rem;margin-bottom:8px">🐛 Reportar Problema ou 💡 Sugerir Melhoria</div>
+        <div class="fb-kind-toggle">
+          <button type="button" class="sm primary" id="fb-kind-bug" onclick="setFeedbackKind('bug')">🐛 Problema / Bug</button>
+          <button type="button" class="sm" id="fb-kind-idea" onclick="setFeedbackKind('idea')">💡 Melhoria / Ideia</button>
+        </div>
+        <textarea id="fb-message" rows="3" maxlength="2000" placeholder="Descreva o que aconteceu ou sua sugestão de melhoria..." style="width:100%;margin-bottom:8px;font-size:.86rem"></textarea>
+        <input id="fb-contact" maxlength="120" placeholder="Contato opcional (e-mail, Telegram ou WhatsApp)" style="width:100%;margin-bottom:10px;font-size:.84rem">
+        <div class="row" style="justify-content:space-between;gap:6px">
+          <a href="https://github.com/jhona1234-del/smartcart/issues/new" target="_blank" rel="noopener noreferrer" style="text-decoration:none">
+            <button type="button" class="sm">🐙 Abrir Issue ↗</button>
+          </a>
+          <button type="button" class="primary sm" id="fb-submit-btn" onclick="submitFeedback()">📨 Enviar para o Desenvolvedor</button>
+        </div>
+      </div>
+      <div class="row" style="justify-content:flex-end;margin-top:12px">
+        <button type="button" onclick="closeModal('about-modal')">Fechar</button>
+      </div>
+    </div>
+  </div>
+
   <!-- Modal: Instalar no iPhone / iPad (iOS) -->
   <div class="modal-backdrop" id="ios-install-modal" onclick="if(event.target===this)closeModal('ios-install-modal')">
     <div class="modal">
@@ -790,7 +913,8 @@
       nfceApplyMode: 'cart',
       qrStream: null,
       qrRaf: null,
-      qrActive: false
+      qrActive: false,
+      feedbackKind: 'bug'
     };
 
     function fmtBRL(v) {
@@ -1587,6 +1711,42 @@
         document.getElementById('fam-public-url').textContent = pubUrl;
         document.getElementById('open-url-link').href = pubUrl;
       }
+      const herbieBtn = document.getElementById('notify-herbie-btn');
+      if (herbieBtn) herbieBtn.classList.toggle('hidden', !me.herbie_notify_enabled);
+
+      // Chave IA Gemini individual por Casa
+      const gBadge = document.getElementById('fam-gemini-badge');
+      const gStatus = document.getElementById('fam-gemini-status');
+      const gOwnerWrap = document.getElementById('fam-gemini-owner-wrap');
+      const gClearBtn = document.getElementById('fam-gemini-clear-btn');
+      const gSrc = me.gemini_source || 'none';
+      if (gBadge && gStatus) {
+        if (gSrc === 'household') {
+          gBadge.className = 'pill green';
+          gBadge.textContent = 'Chave da Casa';
+          gStatus.textContent = me.gemini_key_masked
+            ? `Ativa com chave própria desta Casa (${me.gemini_key_masked}). Apenas esta Casa utiliza este token.`
+            : 'Ativa com chave própria configurada pelo responsável desta Casa.';
+        } else if (gSrc === 'addon') {
+          gBadge.className = 'pill blue';
+          gBadge.textContent = 'Add-on HA';
+          gStatus.textContent = 'Ativa usando a chave configurada nas opções do add-on Home Assistant (Casa Principal).';
+        } else {
+          gBadge.className = 'pill';
+          gBadge.textContent = 'Desativada';
+          gStatus.textContent = 'Nenhuma chave Gemini configurada para esta Casa. A leitura de QR Code SEFAZ continua funcionando normalmente.';
+        }
+      }
+      if (gOwnerWrap) gOwnerWrap.classList.toggle('hidden', u.role !== 'owner');
+      if (gClearBtn) gClearBtn.classList.toggle('hidden', gSrc !== 'household');
+
+      // Métricas anônimas apenas para o responsável da Casa Principal (instância)
+      const mCard = document.getElementById('admin-metrics-card');
+      if (mCard) {
+        const showMetrics = Boolean(me.is_instance_owner);
+        mCard.classList.toggle('hidden', !showMetrics);
+        if (showMetrics) loadAdminMetrics();
+      }
 
       const pend = me.pending_requests || [];
       document.getElementById('pending-reqs-wrap').classList.toggle('hidden', pend.length === 0);
@@ -1646,7 +1806,116 @@
       } catch (e) { toast(e.message); }
     }
 
-    function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+    function openModal(id) {
+      const el = document.getElementById(id);
+      if (el) el.classList.add('open');
+    }
+    function closeModal(id) {
+      const el = document.getElementById(id);
+      if (el) el.classList.remove('open');
+    }
+
+    function openAboutModal() {
+      const vBadge = document.getElementById('about-version-badge');
+      if (vBadge && state.me?.app_version) vBadge.textContent = 'v' + state.me.app_version;
+      setFeedbackKind(state.feedbackKind || 'bug');
+      openModal('about-modal');
+    }
+
+    function setFeedbackKind(kind) {
+      state.feedbackKind = kind === 'idea' ? 'idea' : 'bug';
+      const bugBtn = document.getElementById('fb-kind-bug');
+      const ideaBtn = document.getElementById('fb-kind-idea');
+      if (bugBtn) bugBtn.className = 'sm' + (state.feedbackKind === 'bug' ? ' primary' : '');
+      if (ideaBtn) ideaBtn.className = 'sm' + (state.feedbackKind === 'idea' ? ' primary' : '');
+    }
+
+    async function submitFeedback() {
+      const msgEl = document.getElementById('fb-message');
+      const contactEl = document.getElementById('fb-contact');
+      const btn = document.getElementById('fb-submit-btn');
+      const message = (msgEl?.value || '').trim();
+      const contact = (contactEl?.value || '').trim();
+      if (message.length < 3) {
+        toast('Escreva pelo menos 3 caracteres.');
+        return;
+      }
+      const platform = isIOSDevice() ? (isStandaloneApp() ? 'iOS PWA' : 'iOS') : (/android/i.test(navigator.userAgent || '') ? (isStandaloneApp() ? 'Android PWA' : 'Android') : 'Web');
+      const oldTxt = btn ? btn.textContent : '';
+      if (btn) { btn.disabled = true; btn.textContent = 'Enviando...'; }
+      try {
+        const res = await api('feedback', {
+          method: 'POST',
+          body: JSON.stringify({ kind: state.feedbackKind || 'bug', message, contact, platform })
+        });
+        if (msgEl) msgEl.value = '';
+        if (contactEl) contactEl.value = '';
+        closeModal('about-modal');
+        toast(res.message || 'Feedback enviado! Obrigado.');
+      } catch (e) {
+        toast(e.message);
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = oldTxt; }
+      }
+    }
+
+    async function saveHouseholdGeminiKey() {
+      const inp = document.getElementById('fam-gemini-input');
+      const key = (inp?.value || '').trim();
+      if (!key) {
+        toast('Cole sua chave Gemini antes de salvar.');
+        return;
+      }
+      try {
+        await api('households/gemini-key', {
+          method: 'POST',
+          body: JSON.stringify({ gemini_api_key: key })
+        });
+        if (inp) inp.value = '';
+        toast('Chave IA Gemini da Casa salva!');
+        await refreshAll();
+      } catch (e) { toast(e.message); }
+    }
+
+    async function clearHouseholdGeminiKey() {
+      if (!confirm('Remover a chave Gemini própria desta Casa?')) return;
+      try {
+        await api('households/gemini-key', {
+          method: 'POST',
+          body: JSON.stringify({ gemini_api_key: '' })
+        });
+        toast('Chave Gemini da Casa removida.');
+        await refreshAll();
+      } catch (e) { toast(e.message); }
+    }
+
+    async function loadAdminMetrics() {
+      const grid = document.getElementById('admin-metrics-grid');
+      const fbList = document.getElementById('admin-feedback-list');
+      if (!grid || !fbList) return;
+      try {
+        const m = await api('admin/metrics', { method: 'GET' });
+        const tiles = [
+          ['Casas Totais', m.total_households ?? 0],
+          ['Casas Ativas (7d)', m.active_households_7d ?? 0],
+          ['Usuários', m.total_users ?? 0],
+          ['Compras Finalizadas', m.total_trips ?? 0],
+          ['Notas NFC-e', m.total_nfce_imports ?? 0],
+          ['Feedbacks', m.feedback_count ?? 0]
+        ];
+        grid.innerHTML = tiles.map(([lbl, val]) => `<div class="stat-box" style="padding:8px 10px"><div class="lbl">${esc(lbl)}</div><div class="val" style="font-size:1.05rem">${esc(String(val))}</div></div>`).join('');
+        const rows = m.recent_feedback || [];
+        fbList.innerHTML = rows.length ? rows.map(f => {
+          const ico = f.kind === 'idea' ? '💡' : '🐛';
+          const dt = (f.created_at || '').slice(0, 16).replace('T', ' ');
+          const meta = [f.user_display || 'Anônimo', f.platform, f.app_version ? 'v' + f.app_version : '', dt].filter(Boolean).join(' · ');
+          const contact = f.contact ? `<div style="font-size:.72rem;color:var(--blue);margin-top:2px">📬 ${esc(f.contact)}</div>` : '';
+          return `<div style="padding:7px 0;border-bottom:1px solid var(--border)"><div><strong>${ico} ${esc(meta)}</strong></div><div style="color:var(--text);margin-top:2px;white-space:pre-wrap">${esc(f.message)}</div>${contact}</div>`;
+        }).join('') : '<div style="color:var(--muted)">Nenhum feedback enviado ainda.</div>';
+      } catch (e) {
+        fbList.innerHTML = `<span style="color:var(--red)">${esc(e.message)}</span>`;
+      }
+    }
 
     // --- Calculadora Comparadora de Preços ---
     function defaultCompareOpt(mode, idx) {

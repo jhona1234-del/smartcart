@@ -31,6 +31,7 @@ type App struct {
 	db                 *sql.DB
 	internalKey        string
 	authLimiter        *rateLimiter
+	feedbackLimiter    *rateLimiter
 	devIngress         bool
 	geminiAPIKey       string
 	geminiBaseURL      string
@@ -90,6 +91,7 @@ func newApp(db *sql.DB, internalKey string, devIngress bool) *App {
 		db:                db,
 		internalKey:       internalKey,
 		authLimiter:       newRateLimiter(12),
+		feedbackLimiter:   newRateLimiter(6),
 		devIngress:        devIngress,
 		geminiAPIKey:      gKey,
 		geminiBaseURL:     "https://generativelanguage.googleapis.com",
@@ -126,6 +128,9 @@ func (app *App) routes() http.Handler {
 	mux.HandleFunc("/api/v1/households/switch", app.handleSwitchHousehold)
 	mux.HandleFunc("/api/v1/households/members/decide", app.handleDecideMember)
 	mux.HandleFunc("/api/v1/households/invite/rotate", app.handleRotateInvite)
+	mux.HandleFunc("/api/v1/households/gemini-key", app.handleHouseholdGeminiKey)
+	mux.HandleFunc("/api/v1/feedback", app.handleFeedback)
+	mux.HandleFunc("/api/v1/admin/metrics", app.handleAdminMetrics)
 	mux.HandleFunc("/api/v1/lgpd/export", app.handleLGPDExport)
 	mux.HandleFunc("/api/v1/lgpd/account", app.handleLGPDDeleteAccount)
 	mux.HandleFunc("/api/v1/audit", app.handleAuditLogs)

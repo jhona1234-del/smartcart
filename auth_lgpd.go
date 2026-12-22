@@ -627,20 +627,27 @@ func (app *App) handleMe(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	gKey, gSource, gMasked := app.resolveHouseholdGeminiKey(ctx.HouseholdID)
 	resp := map[string]interface{}{
 		"authenticated":         true,
+		"app_version":           AppVersion,
 		"user":                  ctx,
 		"memberships":           memberships,
 		"terms_version":         TermsVersion,
 		"can_view_audit":        ctx.ViaIngress,
-		"gemini_enabled":        app.geminiAPIKey != "",
-		"herbie_notify_enabled": app.notifyHerbieURL,
+		"gemini_enabled":        gKey != "",
+		"gemini_source":         gSource,
+		"herbie_notify_enabled": app.notifyHerbieURL && ctx.HouseholdID == DefaultHouseholdID,
+		"is_instance_owner":     ctx.Status == "approved" && ctx.HouseholdID == DefaultHouseholdID && ctx.Role == "owner",
 		"public_https_url": func() string {
 			if ctx.Status == "approved" {
 				return app.getPublicURL()
 			}
 			return ""
 		}(),
+	}
+	if ctx.Role == "owner" && gMasked != "" {
+		resp["gemini_key_masked"] = gMasked
 	}
 
 	if ctx.Status == "approved" && ctx.HouseholdID != "" {
@@ -1021,5 +1028,249 @@ func (app *App) handleLGPDDeleteAccount(w http.ResponseWriter, r *http.Request) 
 	writeJSON(w, http.StatusOK, map[string]interface{}{
 		"status":  "deleted",
 		"message": "Todos os seus dados pessoais e sessões foram eliminados (LGPD Art. 18, VI).",
+	})
+}
+
+func maskAPIKey(k string) string {
+	k = strings.TrimSpace(k)
+	if k == "" {
+		return ""
+	}
+	if len(k) <= 8 {
+		return "••••••••"
+	}
+	return k[:4] + "••••" + k[len(k)-4:]
+}
+
+func (app *App) resolveHouseholdGeminiKey(householdID string) (apiKey, source, masked string) {
+	householdID = strings.TrimSpace(householdID)
+	if householdID != "" {
+		var hKey string
+		if err := app.db.QueryRow(`SELECT gemini_api_key FROM households WHERE id = ?`, householdID).Scan(&hKey); err == nil {
+			hKey = strings.TrimSpace(hKey)
+			if hKey != "" {
+				return hKey, "household", maskAPIKey(hKey)
+			}
+		}
+	}
+	if householdID == DefaultHouseholdID {
+		addonKey := strings.TrimSpace(app.geminiAPIKey)
+		if addonKey != "" {
+			return addonKey, "addon", maskAPIKey(addonKey)
+		}
+	}
+	return "", "none", ""
+}
+
+func (app *App) handleHouseholdGeminiKey(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeErr(w, http.StatusMethodNotAllowed, "Método não permitido")
+		return
+	}
+	ctx, ok := app.requireApprovedHousehold(w, r)
+	if !ok {
+		return
+	}
+	if ctx.Role != "owner" {
+		writeErr(w, http.StatusForbidden, "Apenas o responsável da Casa pode configurar a chave Gemini.")
+		return
+	}
+	var req struct {
+		GeminiAPIKey string `json:"gemini_api_key"`
+	}
+	if err := decodeJSONBodyWithLimit(w, r, &req, 4096); err != nil {
+		writeErr(w, http.StatusBadRequest, "JSON inválido")
+		return
+	}
+	key := strings.TrimSpace(req.GeminiAPIKey)
+	if len(key) > 256 {
+		writeErr(w, http.StatusBadRequest, "Chave Gemini inválida (muito longa).")
+		return
+	}
+	if key == "" {
+		if _, err := app.db.Exec(`UPDATE households SET gemini_api_key = '' WHERE id = ?`, ctx.HouseholdID); err != nil {
+			writeErr(w, http.StatusInternalServerError, "Erro ao remover chave Gemini da Casa")
+			return
+		}
+		writeAuditLog(app.db, ctx.HouseholdID, ctx.DisplayName, "GEMINI_KEY_CLEARED", "Chave própria da Casa removida")
+	} else {
+		if len(key) < 16 || strings.ContainsAny(key, " \t\r\n") {
+			writeErr(w, http.StatusBadRequest, "Chave Gemini inválida. Cole a chave completa gerada no Google AI Studio (sem espaços).")
+			return
+		}
+		if _, err := app.db.Exec(`UPDATE households SET gemini_api_key = ? WHERE id = ?`, key, ctx.HouseholdID); err != nil {
+			writeErr(w, http.StatusInternalServerError, "Erro ao salvar chave Gemini da Casa")
+			return
+		}
+		writeAuditLog(app.db, ctx.HouseholdID, ctx.DisplayName, "GEMINI_KEY_UPDATED", "Chave Gemini da Casa atualizada")
+	}
+	gKey, gSource, gMasked := app.resolveHouseholdGeminiKey(ctx.HouseholdID)
+	writeJSON(w, http.StatusOK, map[string]interface{}{
+		"status":            "ok",
+		"gemini_enabled":    gKey != "",
+		"gemini_source":     gSource,
+		"gemini_key_masked": gMasked,
+	})
+}
+
+func detectPlatform(hint, ua string) string {
+	h := strings.TrimSpace(hint)
+	if h != "" && len(h) <= 48 {
+		return h
+	}
+	l := strings.ToLower(ua)
+	switch {
+	case strings.Contains(l, "iphone") || strings.Contains(l, "ipad") || strings.Contains(l, "ipod"):
+		return "iOS"
+	case strings.Contains(l, "android"):
+		return "Android"
+	case strings.Contains(l, "windows"):
+		return "Windows"
+	case strings.Contains(l, "macintosh") || strings.Contains(l, "mac os"):
+		return "macOS"
+	case strings.Contains(l, "linux"):
+		return "Linux"
+	default:
+		return "Web"
+	}
+}
+
+func (app *App) handleFeedback(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeErr(w, http.StatusMethodNotAllowed, "Método não permitido")
+		return
+	}
+	if app.feedbackLimiter != nil && !app.feedbackLimiter.allow(clientIP(r)) {
+		writeErr(w, http.StatusTooManyRequests, "Muitos envios seguidos. Aguarde um minuto e tente novamente.")
+		return
+	}
+	var req struct {
+		Kind     string `json:"kind"`
+		Message  string `json:"message"`
+		Contact  string `json:"contact"`
+		Platform string `json:"platform"`
+	}
+	if err := decodeJSONBodyWithLimit(w, r, &req, 16<<10); err != nil {
+		writeErr(w, http.StatusBadRequest, "JSON inválido")
+		return
+	}
+	msg := strings.TrimSpace(req.Message)
+	if len(msg) < 3 || len(msg) > 2000 {
+		writeErr(w, http.StatusBadRequest, "Escreva uma mensagem entre 3 e 2000 caracteres.")
+		return
+	}
+	kindRaw := strings.ToLower(strings.TrimSpace(req.Kind))
+	kind := "bug"
+	if kindRaw == "idea" || kindRaw == "melhoria" || kindRaw == "feature" {
+		kind = "idea"
+	}
+	contact := strings.TrimSpace(req.Contact)
+	if len(contact) > 120 {
+		contact = contact[:120]
+	}
+	platform := detectPlatform(req.Platform, r.UserAgent())
+	ctx := app.resolveAuth(r)
+	userDisp := ""
+	houseID := ""
+	if ctx.Authenticated {
+		userDisp = ctx.DisplayName
+		houseID = ctx.HouseholdID
+	}
+	fbID := newID("fb")
+	now := nowBRT().Format(time.RFC3339)
+	if _, err := app.db.Exec(
+		`INSERT INTO feedback_reports (id, household_id, user_display, kind, message, contact, app_version, platform, created_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		fbID, houseID, userDisp, kind, msg, contact, AppVersion, platform, now,
+	); err != nil {
+		writeErr(w, http.StatusInternalServerError, "Erro ao registrar feedback")
+		return
+	}
+	go app.notifyAdminFeedback(kind, userDisp, contact, platform, msg)
+	writeJSON(w, http.StatusCreated, map[string]interface{}{
+		"status":  "ok",
+		"id":      fbID,
+		"message": "Obrigado! Seu relato foi registrado com sucesso.",
+	})
+}
+
+func (app *App) handleAdminMetrics(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeErr(w, http.StatusMethodNotAllowed, "Método não permitido")
+		return
+	}
+	ctx, ok := app.requireApprovedHousehold(w, r)
+	if !ok {
+		return
+	}
+	if ctx.HouseholdID != DefaultHouseholdID || ctx.Role != "owner" {
+		writeErr(w, http.StatusForbidden, "Métricas agregadas disponíveis apenas para o administrador da instância.")
+		return
+	}
+
+	nowStr := nowBRT().Format(time.RFC3339)
+	cutoff7d := nowBRT().AddDate(0, 0, -7).Format(time.RFC3339)
+
+	var totalHouseholds, externalHouseholds, activeHouseholds7d int
+	var totalUsers, activeSessions, totalTrips, totalNFCe, householdsWithGemini, feedbackCount int
+
+	_ = app.db.QueryRow(`SELECT COUNT(*) FROM households`).Scan(&totalHouseholds)
+	_ = app.db.QueryRow(`SELECT COUNT(*) FROM households WHERE id <> ?`, DefaultHouseholdID).Scan(&externalHouseholds)
+	_ = app.db.QueryRow(
+		`SELECT COUNT(DISTINCT household_id) FROM (
+			SELECT active_household_id AS household_id FROM sessions WHERE active_household_id <> '' AND created_at >= ?
+			UNION
+			SELECT household_id FROM shopping_list_items WHERE created_at >= ?
+			UNION
+			SELECT household_id FROM purchase_trips WHERE purchased_at >= ?
+		)`,
+		cutoff7d, cutoff7d, cutoff7d,
+	).Scan(&activeHouseholds7d)
+	_ = app.db.QueryRow(`SELECT COUNT(*) FROM users WHERE id <> 'user_ha_owner'`).Scan(&totalUsers)
+	_ = app.db.QueryRow(`SELECT COUNT(*) FROM sessions WHERE expires_at > ?`, nowStr).Scan(&activeSessions)
+	_ = app.db.QueryRow(`SELECT COUNT(*) FROM purchase_trips`).Scan(&totalTrips)
+	_ = app.db.QueryRow(`SELECT COUNT(*) FROM nfce_imports`).Scan(&totalNFCe)
+	_ = app.db.QueryRow(`SELECT COUNT(*) FROM households WHERE gemini_api_key <> ''`).Scan(&householdsWithGemini)
+	_ = app.db.QueryRow(`SELECT COUNT(*) FROM feedback_reports`).Scan(&feedbackCount)
+
+	type feedbackItem struct {
+		ID          string `json:"id"`
+		Kind        string `json:"kind"`
+		Message     string `json:"message"`
+		Contact     string `json:"contact"`
+		UserDisplay string `json:"user_display"`
+		AppVersion  string `json:"app_version"`
+		Platform    string `json:"platform"`
+		CreatedAt   string `json:"created_at"`
+	}
+	recent := make([]feedbackItem, 0)
+	rows, err := app.db.Query(
+		`SELECT id, kind, message, contact, user_display, app_version, platform, created_at
+		 FROM feedback_reports
+		 ORDER BY created_at DESC
+		 LIMIT 15`,
+	)
+	if err == nil {
+		defer rows.Close()
+		for rows.Next() {
+			var it feedbackItem
+			if err := rows.Scan(&it.ID, &it.Kind, &it.Message, &it.Contact, &it.UserDisplay, &it.AppVersion, &it.Platform, &it.CreatedAt); err == nil {
+				recent = append(recent, it)
+			}
+		}
+	}
+
+	writeJSON(w, http.StatusOK, map[string]interface{}{
+		"app_version":                AppVersion,
+		"total_households":           totalHouseholds,
+		"external_households":        externalHouseholds,
+		"active_households_7d":       activeHouseholds7d,
+		"total_users":                totalUsers,
+		"active_sessions":            activeSessions,
+		"total_trips":                totalTrips,
+		"total_nfce_imports":         totalNFCe,
+		"households_with_own_gemini": householdsWithGemini,
+		"feedback_count":             feedbackCount,
+		"recent_feedback":            recent,
 	})
 }
