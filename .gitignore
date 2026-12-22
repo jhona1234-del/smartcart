@@ -1,0 +1,9 @@
+*.db
+*.db-wal
+*.db-shm
+*.key
+*.exe
+*.log
+.DS_Store
+Thumbs.db
+options.json

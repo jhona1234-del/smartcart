@@ -1,0 +1,2479 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="theme-color" content="#0f172a">
+  <title>SmartCart · Lista &amp; Preços Inteligentes</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./icon.svg" type="image/svg+xml">
+  <script src="./jsqr.min.js" defer></script>
+  <style>
+    :root {
+      --bg: #0b1220;
+      --surface: #131d33;
+      --surface-2: #1b2844;
+      --border: #263659;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --green: #10b981;
+      --green-soft: rgba(16, 185, 129, 0.16);
+      --amber: #f59e0b;
+      --amber-soft: rgba(245, 158, 11, 0.16);
+      --red: #f43f5e;
+      --red-soft: rgba(244, 63, 94, 0.16);
+      --blue: #38bdf8;
+      --blue-soft: rgba(56, 189, 248, 0.15);
+      --radius: 14px;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding-bottom: 84px;
+    }
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: rgba(11, 18, 32, 0.94);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand h1 { margin: 0; font-size: 1.05rem; font-weight: 700; }
+    .brand small { display: block; color: var(--muted); font-size: 0.74rem; }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.74rem;
+      font-weight: 600;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--text);
+    }
+    .pill.green { background: var(--green-soft); color: #6ee7b7; border-color: rgba(16,185,129,.4); }
+    .pill.amber { background: var(--amber-soft); color: #fcd34d; border-color: rgba(245,158,11,.4); }
+    .pill.red { background: var(--red-soft); color: #fda4af; border-color: rgba(244,63,94,.4); }
+    .pill.blue { background: var(--blue-soft); color: #7dd3fc; border-color: rgba(56,189,248,.4); }
+
+    main { max-width: 960px; margin: 0 auto; padding: 14px; }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px;
+      margin-bottom: 12px;
+    }
+    .card h2 { margin: 0 0 10px; font-size: 0.98rem; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+    .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+    @media (max-width: 640px) {
+      .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    .stat-box {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px 12px;
+    }
+    .stat-box .lbl { font-size: 0.72rem; color: var(--muted); }
+    .stat-box .val { font-size: 1.05rem; font-weight: 700; margin-top: 2px; }
+
+    input, select, textarea {
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 11px;
+      font-size: 0.92rem;
+      outline: none;
+      min-width: 0;
+      font-family: inherit;
+    }
+    input:focus, select:focus, textarea:focus { border-color: var(--blue); }
+    button {
+      border: none;
+      border-radius: 10px;
+      padding: 10px 14px;
+      font-size: 0.88rem;
+      font-weight: 600;
+      cursor: pointer;
+      color: var(--text);
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+    button.primary { background: var(--green); color: #042f2e; border-color: transparent; }
+    button.blue { background: var(--blue); color: #082f49; border-color: transparent; }
+    button.danger { background: var(--red-soft); color: #fda4af; border-color: rgba(244,63,94,.4); }
+    button.sm { padding: 6px 10px; font-size: 0.78rem; border-radius: 8px; }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    .item-card {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 11px 12px;
+      margin-bottom: 8px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .item-card.checked { opacity: 0.78; border-color: rgba(16,185,129,.45); }
+    .chk-btn {
+      width: 40px;
+      height: 40px;
+      min-width: 40px;
+      border-radius: 11px;
+      font-size: 1.15rem;
+      padding: 0;
+    }
+    .chk-btn.done { background: var(--green); color: #042f2e; border-color: transparent; }
+    .item-main { flex: 1; min-width: 0; }
+    .item-title { font-weight: 600; font-size: 0.95rem; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+    .item-card.checked .item-title .nm { text-decoration: line-through; color: var(--muted); }
+    .item-sub { font-size: 0.78rem; color: var(--muted); margin-top: 3px; line-height: 1.35; }
+    .item-price-col { text-align: right; display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+
+    nav.bottom-nav {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      z-index: 30;
+      background: rgba(11, 18, 32, 0.97);
+      backdrop-filter: blur(10px);
+      border-top: 1px solid var(--border);
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      padding: 6px 4px;
+    }
+    nav.bottom-nav button {
+      background: transparent;
+      border: none;
+      flex-direction: column;
+      gap: 2px;
+      padding: 6px 4px;
+      font-size: 0.72rem;
+      color: var(--muted);
+    }
+    nav.bottom-nav button.active { color: var(--green); }
+    nav.bottom-nav button span.ico { font-size: 1.2rem; }
+
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 50;
+      background: rgba(2, 6, 23, 0.78);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      width: 100%;
+      max-width: 440px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 18px;
+      max-height: 88vh;
+      overflow-y: auto;
+    }
+    .modal h3 { margin: 0 0 12px; font-size: 1.05rem; }
+    .hidden { display: none !important; }
+    .toast {
+      position: fixed;
+      top: 66px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 60;
+      background: #1e293b;
+      color: #f8fafc;
+      border: 1px solid var(--border);
+      padding: 9px 16px;
+      border-radius: 999px;
+      font-size: 0.84rem;
+      box-shadow: 0 10px 25px rgba(0,0,0,.45);
+    }
+    .modal.wide { max-width: 620px; }
+    .qty-stepper { display: flex; align-items: center; gap: 4px; margin-top: 4px; }
+    .qty-stepper button { width: 34px; height: 38px; padding: 0; font-size: 1.05rem; flex: 0 0 34px; }
+    .qty-stepper input { flex: 1; text-align: center; font-weight: 700; }
+    .cmp-card {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px;
+      margin-bottom: 8px;
+    }
+    .cmp-card.winner { border-color: var(--green); background: rgba(16, 185, 129, 0.1); }
+    .cmp-result {
+      margin-top: 6px;
+      font-size: 0.82rem;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+    }
+    .qr-box {
+      position: relative;
+      width: 100%;
+      border-radius: 12px;
+      overflow: hidden;
+      background: #020617;
+      border: 1px solid var(--border);
+      min-height: 180px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .qr-box video { width: 100%; max-height: 260px; object-fit: cover; display: block; }
+    .nfce-row {
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px;
+      margin-bottom: 8px;
+    }
+    .nfce-row.status-ok { border-color: rgba(16,185,129,.45); }
+    .nfce-row.status-diff { border-color: rgba(245,158,11,.6); }
+    .nfce-row.status-new_in_nfce { border-color: rgba(56,189,248,.45); }
+    .note-tag {
+      font-size: 0.72rem;
+      color: #cbd5e1;
+      background: rgba(56, 189, 248, 0.1);
+      border: 1px solid rgba(56, 189, 248, 0.25);
+      padding: 1px 7px;
+      border-radius: 999px;
+    }
+    .price-tap {
+      background: transparent;
+      border: 1px solid transparent;
+      padding: 2px 6px;
+      border-radius: 8px;
+      color: var(--green);
+      font-weight: 800;
+      font-size: 0.96rem;
+    }
+    .price-tap:hover { border-color: rgba(16,185,129,.45); background: var(--green-soft); }
+    .tab-bar-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 10px; }
+    .tab-bar-3 button { padding: 8px 6px; font-size: 0.78rem; }
+    .trip-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      padding: 9px 10px;
+      border-bottom: 1px solid var(--border);
+      cursor: pointer;
+      border-radius: 10px;
+      transition: background 0.15s;
+    }
+    .trip-row:hover { background: var(--surface-2); }
+    .trip-row:last-child { border-bottom: none; }
+    .nfce-mode-toggle { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; margin-top: 8px; }
+    .nfce-mode-toggle button { padding: 9px 8px; font-size: 0.8rem; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <span style="font-size:1.5rem">🛒</span>
+      <div>
+        <h1>SmartCart</h1>
+        <small id="hdr-sub">Carregando...</small>
+      </div>
+    </div>
+    <div class="row" style="gap:6px">
+      <span id="offline-badge" class="pill green">Online</span>
+      <button id="sync-btn" class="sm blue hidden" onclick="flushQueue()">Sincronizar (<span id="sync-cnt">0</span>)</button>
+    </div>
+  </header>
+
+  <div id="toast" class="toast hidden"></div>
+
+  <!-- Auth Screen (Standalone multi-user / Pending approval) -->
+  <main id="auth-view" class="hidden">
+    <div class="card" id="pending-box" style="display:none">
+      <h2>⏳ Acesso Pendente</h2>
+      <p style="color:var(--muted);font-size:.9rem;margin:0 0 12px">
+        Sua solicitação para <strong id="pending-house"></strong> ainda aguarda aprovação do responsável da Casa. Você não visualiza dados de outras famílias até ser aprovado.
+      </p>
+      <div class="row">
+        <button class="primary" onclick="boot()">Verificar Aprovação</button>
+        <button class="danger" onclick="logout()">Sair</button>
+      </div>
+    </div>
+
+    <div class="card" id="login-card">
+      <div class="row" style="justify-content:space-between;margin-bottom:10px">
+        <h2 style="margin:0" id="auth-title">Entrar no SmartCart</h2>
+        <button class="sm" onclick="toggleAuthMode()" id="auth-toggle-btn">Criar Conta</button>
+      </div>
+      <div class="row" style="flex-direction:column;align-items:stretch">
+        <input id="auth-user" placeholder="Usuário (ex: jhonatan)" autocomplete="username">
+        <input id="auth-name" class="hidden" placeholder="Nome / Apelido (ex: Claudia)">
+        <input id="auth-pass" type="password" placeholder="Senha (mín. 8 caracteres)" autocomplete="current-password">
+        <input id="auth-invite" class="hidden" placeholder="Código de convite (opcional — ex: CASA-ABC12)">
+        <input id="auth-hname" class="hidden" placeholder="Nome da sua Casa (se sem convite)">
+        <label id="auth-terms-wrap" class="hidden" style="display:flex;gap:8px;align-items:flex-start;font-size:.8rem;color:var(--muted)">
+          <input type="checkbox" id="auth-terms" style="width:18px;height:18px;flex:0 0 auto">
+          <span>Concordo com o armazenamento mínimo dos meus dados e histórico de compras isolados por Casa, podendo exportar ou excluir minha conta a qualquer momento (LGPD Art. 18).</span>
+        </label>
+        <button class="primary" onclick="submitAuth()" id="auth-submit-btn">Entrar</button>
+      </div>
+    </div>
+  </main>
+
+  <!-- App Main Tabs -->
+  <main id="app-view" class="hidden">
+    <!-- TAB 1: LISTA & CARRINHO -->
+    <section id="tab-list">
+      <div class="card">
+        <div class="row" style="justify-content:space-between;margin-bottom:10px">
+          <div class="row" style="flex:1;min-width:220px">
+            <select id="store-select" style="flex:1" onchange="onStoreChange()"></select>
+            <button class="sm" onclick="openStoresModal()">🏬 Mercados</button>
+          </div>
+          <input type="date" id="trip-date" style="width:146px" title="Data da compra">
+        </div>
+        <div class="row" style="justify-content:space-between;gap:8px">
+          <div>
+            <div style="font-size:.76rem;color:var(--muted)">No carrinho (<span id="cart-count">0/0</span>)</div>
+            <div style="font-size:1.25rem;font-weight:800;color:var(--green)" id="cart-total">R$ 0,00</div>
+          </div>
+          <div class="row" style="gap:6px">
+            <button class="sm blue" type="button" onclick="openNFCeModal()">📷 Ler QR Nota</button>
+            <button class="sm" type="button" onclick="openCompareModal(false)">⚖️ Comparar</button>
+            <button class="primary" id="finish-btn" onclick="finishTrip()">✅ Finalizar</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="due-banner" class="card hidden" style="border-color:rgba(245,158,11,.5);background:rgba(245,158,11,.08)">
+        <div class="row" style="justify-content:space-between">
+          <div>
+            <strong>⏳ Itens na hora de repor</strong>
+            <div style="font-size:.78rem;color:var(--muted)" id="due-names"></div>
+          </div>
+          <button class="sm primary" onclick="addAllSuggestions()">+ Incluir todos</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>➕ Adicionar na Lista</h2>
+        <div class="row">
+          <input id="add-name" list="catalog-datalist" placeholder="Ex: Café, Leite, Alcatra, Banana..." style="flex:2;min-width:160px" onchange="onSelectCatalogName()" onkeydown="if(event.key==='Enter')addItem()">
+          <datalist id="catalog-datalist"></datalist>
+          <input id="add-qty" type="number" step="any" min="0.01" value="1" placeholder="Qtd" style="width:76px" title="Quantidade ou peso">
+          <select id="add-unit" style="width:74px" title="Unidade">
+            <option value="un">un</option>
+            <option value="kg">kg</option>
+            <option value="L">L</option>
+            <option value="g">g</option>
+            <option value="ml">ml</option>
+            <option value="pct">pct</option>
+          </select>
+          <button class="primary" onclick="addItem()">Adicionar</button>
+        </div>
+        <div style="margin-top:8px">
+          <input id="add-note" placeholder="Detalhes opcionais (ex: concentrado, 12x30m, marca...)" style="width:100%;font-size:.84rem;padding:8px 10px" onkeydown="if(event.key==='Enter')addItem()">
+        </div>
+      </div>
+
+      <div id="list-container"></div>
+    </section>
+
+    <!-- TAB 2: PREVISÃO & ANO -->
+    <section id="tab-forecast" class="hidden">
+      <div class="grid-4" style="margin-bottom:12px">
+        <div class="stat-box"><div class="lbl">Projeção Anual</div><div class="val" id="fc-annual">R$ 0</div></div>
+        <div class="stat-box"><div class="lbl">Gasto no Mês</div><div class="val" id="fc-month">R$ 0</div></div>
+        <div class="stat-box"><div class="lbl">Últimos 30 dias</div><div class="val" id="fc-30d">R$ 0</div></div>
+        <div class="stat-box"><div class="lbl">Compras Feitas</div><div class="val" id="fc-trips">0</div></div>
+      </div>
+      <div class="card">
+        <h2>📅 Duração, Reposição &amp; Previsão Anual</h2>
+        <div id="forecast-list"></div>
+      </div>
+    </section>
+
+    <!-- TAB 3: MERCADOS & DIAS -->
+    <section id="tab-analytics" class="hidden">
+      <div class="grid-2" style="margin-bottom:12px">
+        <div class="stat-box"><div class="lbl">Melhor Dia (Preço)</div><div class="val" id="an-best-day">—</div></div>
+        <div class="stat-box"><div class="lbl">Melhor Mercado</div><div class="val" id="an-best-store">—</div></div>
+      </div>
+      <div class="card">
+        <h2>📆 Comparativo por Dia da Semana</h2>
+        <div id="weekday-list"></div>
+      </div>
+      <div class="card">
+        <h2><span>🏬 Comparativo por Mercado</span><button class="sm" onclick="openStoresModal()">⚙️ Gerenciar</button></h2>
+        <div id="store-list"></div>
+      </div>
+      <div class="card">
+        <h2>🧾 Últimas Compras</h2>
+        <div id="trips-list"></div>
+      </div>
+    </section>
+
+    <!-- TAB 4: FAMÍLIA & LGPD -->
+    <section id="tab-family" class="hidden">
+      <div class="card">
+        <h2>🏠 Casa Ativa: <span id="fam-house-name"></span></h2>
+        <div class="row" style="justify-content:space-between;margin-bottom:10px">
+          <div>
+            <div style="font-size:.75rem;color:var(--muted)">Código de Convite</div>
+            <strong style="font-size:1.1rem;letter-spacing:1px" id="fam-invite">—</strong>
+          </div>
+          <div class="row">
+            <button class="sm" id="copy-inv-btn" onclick="copyInvite()">📋 Copiar</button>
+            <button class="sm hidden" id="rotate-inv-btn" onclick="rotateInvite()">🔄 Novo Código</button>
+          </div>
+        </div>
+        <div id="public-url-wrap" class="hidden" style="margin-top:10px;padding:10px;border-radius:10px;background:var(--surface-2);border:1px solid var(--border)">
+          <div style="font-size:.75rem;color:var(--muted);margin-bottom:4px">🌐 Acesso externo (rua / celular fora do HA)</div>
+          <div id="fam-public-url" style="font-size:.82rem;word-break:break-all;margin-bottom:8px;color:var(--blue)"></div>
+          <div class="row">
+            <button class="sm" id="copy-url-btn" onclick="copyPublicURL()">📋 Copiar Link</button>
+            <button class="sm primary" id="notify-herbie-btn" type="button" onclick="notifyHerbieLink()">📨 Avisar no Herbie</button>
+            <a id="open-url-link" target="_blank" rel="noopener" style="text-decoration:none"><button class="sm blue" type="button">🌐 Abrir</button></a>
+          </div>
+        </div>
+        <div id="pending-reqs-wrap" class="hidden" style="margin-top:10px">
+          <div style="font-size:.82rem;font-weight:700;color:var(--amber);margin-bottom:6px">Solicitações Aguardando Aprovação</div>
+          <div id="pending-reqs-list"></div>
+        </div>
+        <div style="font-size:.82rem;font-weight:700;margin:10px 0 6px">Membros</div>
+        <div id="members-list"></div>
+      </div>
+
+      <div class="card">
+        <h2>🔗 Entrar em outra Casa</h2>
+        <div class="row">
+          <input id="join-code-input" placeholder="Código (ex: CASA-ABC12)" style="flex:1">
+          <button class="blue" onclick="joinHousehold()">Solicitar Acesso</button>
+        </div>
+        <div id="house-switcher" style="margin-top:10px"></div>
+      </div>
+
+      <div class="card">
+        <h2>🛡️ Privacidade &amp; LGPD (Lei 13.709/2018)</h2>
+        <p style="font-size:.82rem;color:var(--muted);margin:0 0 12px">
+          Coleta mínima de dados, isolamento estrito por Casa (<code>household_id</code>), controle de aprovação pelo responsável e zero rastreadores externos.
+        </p>
+        <div class="row">
+          <button class="blue" onclick="exportLGPD()">📥 Exportar Meus Dados (JSON)</button>
+          <button class="sm hidden" id="audit-btn" onclick="openAuditModal()">📜 Auditoria</button>
+          <button class="danger hidden" id="del-account-btn" onclick="deleteAccount()">🗑️ Excluir Conta</button>
+          <button class="sm hidden" id="logout-btn" onclick="logout()">Sair</button>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <nav class="bottom-nav hidden" id="bottom-nav">
+    <button class="active" data-tab="list" onclick="switchTab('list')"><span class="ico">🛒</span>Lista</button>
+    <button data-tab="forecast" onclick="switchTab('forecast')"><span class="ico">📅</span>Previsão</button>
+    <button data-tab="analytics" onclick="switchTab('analytics')"><span class="ico">📊</span>Análises</button>
+    <button data-tab="family" onclick="switchTab('family')"><span class="ico">🛡️</span>Família</button>
+  </nav>
+
+  <!-- Modal: Check Item + Preço -->
+  <div class="modal-backdrop" id="price-modal" onclick="if(event.target===this)closeModal('price-modal')">
+    <div class="modal">
+      <h3 id="pm-title">Registrar Compra</h3>
+      <div id="pm-last" style="font-size:.82rem;color:var(--muted);margin-bottom:10px"></div>
+
+      <div class="grid-2" style="margin-bottom:12px">
+        <button id="pm-mode-unit" class="sm primary" type="button" onclick="setPriceMode('unit')">📦 Por unidade</button>
+        <button id="pm-mode-weight" class="sm" type="button" onclick="setPriceMode('weight')">⚖️ Por kg / L (balança)</button>
+      </div>
+
+      <div id="pm-unit-section" class="row" style="flex-direction:column;align-items:stretch">
+        <div class="grid-2">
+          <label style="font-size:.78rem;color:var(--muted)">Preço unitário (R$)
+            <input id="pm-price" type="number" step="0.01" min="0" inputmode="decimal" style="width:100%;margin-top:4px;font-size:1.1rem;font-weight:700" oninput="updatePricePreview()">
+          </label>
+          <label style="font-size:.78rem;color:var(--muted)">Quantidade
+            <div class="qty-stepper">
+              <button type="button" onclick="stepPmQty(-1)">−</button>
+              <input id="pm-qty" type="number" step="any" min="0.01" inputmode="decimal" oninput="updatePricePreview()">
+              <button type="button" onclick="stepPmQty(1)">+</button>
+            </div>
+          </label>
+        </div>
+        <details id="pm-pack-details" style="font-size:.8rem;color:var(--muted);background:var(--surface-2);padding:8px 10px;border-radius:10px">
+          <summary style="cursor:pointer;font-weight:600">⚙️ Peso/volume da embalagem (opcional — detecta reduflação)</summary>
+          <div class="row" style="margin-top:8px">
+            <input id="pm-pack" type="number" step="any" min="0.01" value="1" placeholder="Ex: 500" style="flex:1" oninput="updatePricePreview()">
+            <select id="pm-pack-unit" style="width:82px" onchange="updatePricePreview()">
+              <option value="un">un</option>
+              <option value="g">g</option>
+              <option value="kg">kg</option>
+              <option value="ml">ml</option>
+              <option value="L">L</option>
+              <option value="pct">pct</option>
+            </select>
+          </div>
+        </details>
+      </div>
+
+      <div id="pm-weight-section" class="row hidden" style="flex-direction:column;align-items:stretch">
+        <div class="row">
+          <label style="font-size:.78rem;color:var(--muted);flex:1">Peso / Volume levado
+            <input id="pm-weight-val" type="number" step="any" min="0.001" inputmode="decimal" placeholder="Ex: 0.600 ou 600" style="width:100%;margin-top:4px;font-weight:700" oninput="onWeightInput()">
+          </label>
+          <label style="font-size:.78rem;color:var(--muted);width:82px">Unid.
+            <select id="pm-weight-unit" style="width:100%;margin-top:4px" onchange="onWeightInput()">
+              <option value="kg">kg</option>
+              <option value="g">g</option>
+              <option value="L">L</option>
+              <option value="ml">ml</option>
+            </select>
+          </label>
+        </div>
+        <div class="grid-2">
+          <label style="font-size:.78rem;color:var(--muted)">Total da etiqueta (R$)
+            <input id="pm-total" type="number" step="0.01" min="0" inputmode="decimal" placeholder="Ex: 23.94" style="width:100%;margin-top:4px;font-size:1.05rem;font-weight:700" oninput="onTotalInput()">
+          </label>
+          <label style="font-size:.78rem;color:var(--muted)">Preço por <span id="pm-rate-base">kg</span> (R$)
+            <input id="pm-unit-rate" type="number" step="0.01" min="0" inputmode="decimal" placeholder="Ex: 39.90" style="width:100%;margin-top:4px;font-size:1.05rem;font-weight:700" oninput="onRateInput()">
+          </label>
+        </div>
+        <div style="font-size:.74rem;color:var(--muted)">
+          Digite o peso e o total da etiqueta (ou o preço/kg) — o outro campo calcula sozinho!
+        </div>
+      </div>
+
+      <div style="margin-top:10px">
+        <label style="font-size:.78rem;color:var(--muted)">📝 Informações adicionais (ex: concentrado, 12 rolos × 30m, marca)
+          <input id="pm-note" placeholder="Ex: Concentrado 500ml, 12x30m folha dupla..." style="width:100%;margin-top:4px;font-size:.86rem">
+        </label>
+      </div>
+
+      <div style="margin-top:8px">
+        <button class="sm blue" type="button" style="width:100%" onclick="openCompareModal(true)">⚖️ Comparar marcas / tamanhos</button>
+      </div>
+
+      <div id="pm-diff" style="font-size:.85rem;font-weight:600;padding:8px 10px;border-radius:10px;background:var(--surface-2);margin-top:10px"></div>
+      <div class="row" style="justify-content:space-between;margin-top:10px">
+        <button class="sm danger hidden" id="pm-uncheck-btn" type="button" onclick="uncheckFromModal()">↩️ Tirar do carrinho</button>
+        <div class="row" style="margin-left:auto;gap:6px">
+          <button type="button" onclick="closeModal('price-modal')">Cancelar</button>
+          <button class="primary" id="pm-confirm-btn" type="button" onclick="confirmCheckPrice()">✅ Confirmar</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Calculadora Comparadora de Preços -->
+  <div class="modal-backdrop" id="compare-modal" onclick="if(event.target===this)closeModal('compare-modal')">
+    <div class="modal wide">
+      <h3>⚖️ Comparador de Preços</h3>
+      <div class="tab-bar-3">
+        <button type="button" id="cmp-tab-rolls" class="primary" onclick="setCompareMode('rolls')">🧻 Rolos × Metros</button>
+        <button type="button" id="cmp-tab-yield" onclick="setCompareMode('yield')">🧴 Concentrado</button>
+        <button type="button" id="cmp-tab-pack" onclick="setCompareMode('pack')">⚖️ Peso / Pacote</button>
+      </div>
+      <div id="cmp-list"></div>
+      <div class="row" style="justify-content:space-between;margin-top:10px">
+        <div class="row" style="gap:6px">
+          <button class="sm" type="button" onclick="addCompareOption()">+ Opção</button>
+          <button class="sm" type="button" onclick="resetCompareOptions()">Limpar</button>
+        </div>
+        <button type="button" onclick="closeModal('compare-modal')">Fechar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Leitor QR Code NFC-e -->
+  <div class="modal-backdrop" id="nfce-modal" onclick="if(event.target===this)closeNFCeModal()">
+    <div class="modal wide">
+      <div class="row" style="justify-content:space-between;margin-bottom:8px">
+        <h3 style="margin:0">📷 Conferir / Importar Nota Fiscal</h3>
+        <span id="nfce-gemini-badge" class="pill blue hidden">✨ IA Gemini ativa</span>
+      </div>
+
+      <div id="nfce-step-scan">
+        <div id="nfce-target-banner" class="card hidden" style="padding:9px 11px;margin-bottom:10px;border-color:rgba(56,189,248,.5);background:var(--blue-soft);font-size:.82rem"></div>
+        <div class="qr-box" id="qr-box">
+          <video id="qr-video" playsinline muted autoplay class="hidden"></video>
+          <div id="qr-placeholder" style="text-align:center;color:var(--muted);padding:18px;font-size:.86rem">
+            Aponte a câmera para o QR Code na borda da nota fiscal<br>ou envie uma foto do cupom.
+          </div>
+          <canvas id="qr-canvas" class="hidden"></canvas>
+        </div>
+        <div class="row" style="margin-top:10px;justify-content:space-between">
+          <button class="primary sm" id="qr-start-btn" type="button" onclick="startQRScanner()">📷 Iniciar Câmera</button>
+          <button class="danger sm hidden" id="qr-stop-btn" type="button" onclick="stopQRScanner()">⏹️ Parar Câmera</button>
+          <label class="sm" style="background:var(--surface-2);border:1px solid var(--border);border-radius:8px;padding:6px 10px;font-size:.78rem;font-weight:600;cursor:pointer">
+            📸 Ler QR de Foto/Galeria
+            <input id="qr-file-input" type="file" accept="image/*" capture="environment" style="display:none" onchange="handleQRFile(event)">
+          </label>
+          <label id="nfce-ai-photo-btn" class="sm hidden" style="background:var(--blue-soft);border:1px solid rgba(56,189,248,.45);color:#7dd3fc;border-radius:8px;padding:6px 10px;font-size:.78rem;font-weight:600;cursor:pointer">
+            ✨ Ler Foto da Nota (IA)
+            <input id="nfce-ai-file-input" type="file" accept="image/*" capture="environment" style="display:none" onchange="handleNFCeAIPhoto(event)">
+          </label>
+        </div>
+        <div class="row" style="margin-top:10px">
+          <input id="nfce-url-input" placeholder="Ou cole o link do QR Code (SEFAZ)..." style="flex:1;font-size:.84rem" onkeydown="if(event.key==='Enter')parseNFCeFromURL()">
+          <button class="blue sm" type="button" onclick="parseNFCeFromURL()">🔍 Consultar</button>
+        </div>
+        <details id="nfce-paste-details" style="margin-top:10px;background:var(--surface-2);padding:8px 10px;border-radius:10px;font-size:.82rem">
+          <summary style="cursor:pointer;font-weight:600;color:var(--muted)">📋 Colar texto da nota (se a SEFAZ pedir CAPTCHA)</summary>
+          <textarea id="nfce-text-input" rows="5" placeholder="Abra o link da nota no navegador (ou na Nota Fiscal Gaúcha), copie o texto da nota e cole aqui..." style="width:100%;margin-top:8px;font-size:.8rem"></textarea>
+          <div class="row" style="justify-content:flex-end;margin-top:6px">
+            <button class="blue sm" type="button" onclick="parseNFCeFromText()">🔍 Ler Texto</button>
+          </div>
+        </details>
+        <div id="nfce-scan-status" style="margin-top:8px;font-size:.82rem;color:var(--amber)"></div>
+        <div class="row" style="justify-content:flex-end;margin-top:10px">
+          <button type="button" onclick="closeNFCeModal()">Fechar</button>
+        </div>
+      </div>
+
+      <div id="nfce-step-review" class="hidden">
+        <div id="nfce-mode-box" class="card hidden" style="padding:10px;background:var(--surface-2);border-color:rgba(56,189,248,.45);margin-bottom:10px"></div>
+        <div id="nfce-review-header" class="card" style="padding:10px;background:var(--surface-2);margin-bottom:10px"></div>
+        <div id="nfce-missing-box" class="card hidden" style="padding:10px;border-color:rgba(244,63,94,.5);background:var(--red-soft);margin-bottom:10px"></div>
+        <div id="nfce-review-items"></div>
+        <div class="row" style="justify-content:space-between;margin-top:12px">
+          <button class="sm" type="button" onclick="backToNFCeScan()">← Ler outra nota</button>
+          <div class="row" style="gap:6px" id="nfce-actions-cart">
+            <button class="blue sm" type="button" onclick="applyNFCe('sync_cart')">🛒 Atualizar Carrinho</button>
+            <button class="primary sm" type="button" onclick="applyNFCe('finish_trip')">✅ Importar e Finalizar</button>
+          </div>
+          <div class="row hidden" style="gap:6px" id="nfce-actions-trip">
+            <button class="primary sm" type="button" onclick="applyNFCe('validate_trip')">✅ Validar e Atualizar Compra</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Detalhes da Compra -->
+  <div class="modal-backdrop" id="trip-modal" onclick="if(event.target===this)closeModal('trip-modal')">
+    <div class="modal wide">
+      <div class="row" style="justify-content:space-between;margin-bottom:10px">
+        <h3 id="tm-title" style="margin:0">🧾 Detalhes da Compra</h3>
+        <span id="tm-nfce-badge" class="pill"></span>
+      </div>
+      <div id="tm-meta" style="font-size:.82rem;color:var(--muted);margin-bottom:10px"></div>
+      <div id="tm-items"></div>
+      <div class="row" style="justify-content:space-between;margin-top:12px">
+        <button class="sm danger" id="tm-delete-btn" type="button">🗑️ Excluir compra</button>
+        <div class="row" style="gap:6px">
+          <button class="sm blue" id="tm-validate-btn" type="button">📷 Validar c/ QR Nota</button>
+          <button type="button" onclick="closeModal('trip-modal')">Fechar</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Gerenciar Mercados -->
+  <div class="modal-backdrop" id="stores-modal" onclick="if(event.target===this)closeModal('stores-modal')">
+    <div class="modal">
+      <h3>🏬 Gerenciar Mercados</h3>
+      <div class="row" style="margin-bottom:12px">
+        <input id="new-store-name" placeholder="Novo mercado (ex: Bourbon)" style="flex:1" onkeydown="if(event.key==='Enter')createStoreFromModal()">
+        <button class="primary sm" onclick="createStoreFromModal()">+ Adicionar</button>
+      </div>
+      <div id="stores-modal-list"></div>
+      <p style="font-size:.76rem;color:var(--muted);margin:10px 0 0">
+        Excluir um mercado remove da lista de seleção, preservando compras antigas já finalizadas.
+      </p>
+      <div class="row" style="justify-content:flex-end;margin-top:12px">
+        <button onclick="closeModal('stores-modal')">Fechar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Auditoria (somente HA) -->
+  <div class="modal-backdrop" id="audit-modal" onclick="if(event.target===this)closeModal('audit-modal')">
+    <div class="modal">
+      <h3>📜 Auditoria da Casa</h3>
+      <div id="audit-modal-list" style="font-size:.78rem;color:var(--muted)"></div>
+      <div class="row" style="justify-content:flex-end;margin-top:12px">
+        <button onclick="closeModal('audit-modal')">Fechar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Histórico do Item -->
+  <div class="modal-backdrop" id="hist-modal" onclick="if(event.target===this)closeModal('hist-modal')">
+    <div class="modal">
+      <h3 id="hm-title">Histórico de Preços</h3>
+      <div id="hm-body"></div>
+      <div class="row" style="justify-content:flex-end;margin-top:12px">
+        <button onclick="closeModal('hist-modal')">Fechar</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const API_BASE = (() => {
+      let p = window.location.pathname;
+      if (p.endsWith('index.html')) p = p.slice(0, -10);
+      if (!p.endsWith('/')) p += '/';
+      return p;
+    })();
+    const QUEUE_KEY = 'smartcart_offline_queue_v1';
+    const CACHE_KEY = 'smartcart_dashboard_cache_v1';
+
+    let state = {
+      me: null,
+      dash: null,
+      analytics: null,
+      tab: 'list',
+      authMode: 'login',
+      selectedStore: localStorage.getItem('smartcart_store') || '',
+      editingItem: null,
+      editingItemIsEdit: false,
+      editingStoreId: null,
+      priceMode: 'unit',
+      lastWeightDriver: 'total',
+      compareMode: 'rolls',
+      compareFromItem: false,
+      compareOpts: [],
+      nfceReview: null,
+      nfceTargetTripId: '',
+      nfceApplyMode: 'cart',
+      qrStream: null,
+      qrRaf: null,
+      qrActive: false
+    };
+
+    function fmtBRL(v) {
+      return 'R$ ' + Number(v || 0).toFixed(2).replace('.', ',');
+    }
+    function esc(s) {
+      return String(s || '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+    }
+    function toast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('hidden');
+      clearTimeout(toast._t);
+      toast._t = setTimeout(() => el.classList.add('hidden'), 3200);
+    }
+
+    async function api(path, opts = {}) {
+      const headers = Object.assign({'Content-Type': 'application/json'}, opts.headers || {});
+      const tok = localStorage.getItem('smartcart_token');
+      if (tok && !headers['Authorization']) headers['Authorization'] = 'Bearer ' + tok;
+      const res = await fetch(API_BASE + 'api/v1/' + path, Object.assign({}, opts, {headers, credentials: 'same-origin'}));
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || ('Erro HTTP ' + res.status));
+      return data;
+    }
+
+    function getQueue() {
+      try { return JSON.parse(localStorage.getItem(QUEUE_KEY) || '[]'); } catch { return []; }
+    }
+    function setQueue(q) {
+      localStorage.setItem(QUEUE_KEY, JSON.stringify(q));
+      updateNetworkUI();
+    }
+    function queueMutation(path, method, body) {
+      const q = getQueue();
+      q.push({path, method, body, ts: Date.now()});
+      setQueue(q);
+      toast('Sem sinal: alteração salva offline para sincronizar!');
+    }
+    async function flushQueue() {
+      const q = getQueue();
+      if (!q.length) return;
+      const rem = [];
+      let synced = 0;
+      for (let i = 0; i < q.length; i++) {
+        const op = q[i];
+        try {
+          await api(op.path, {method: op.method, body: JSON.stringify(op.body)});
+          synced++;
+        } catch {
+          rem.push(...q.slice(i));
+          break;
+        }
+      }
+      setQueue(rem);
+      if (synced > 0) {
+        toast(`Sincronizado (${synced} alterações)!`);
+        await refreshAll();
+      }
+    }
+    function updateNetworkUI() {
+      const badge = document.getElementById('offline-badge');
+      const online = navigator.onLine;
+      badge.textContent = online ? 'Online' : 'Offline';
+      badge.className = 'pill ' + (online ? 'green' : 'amber');
+      const q = getQueue();
+      const sBtn = document.getElementById('sync-btn');
+      document.getElementById('sync-cnt').textContent = q.length;
+      sBtn.classList.toggle('hidden', q.length === 0 || !online);
+    }
+
+    async function boot() {
+      updateNetworkUI();
+      document.getElementById('trip-date').value = new Date().toLocaleDateString('en-CA');
+      try {
+        const me = await api('me', {method: 'GET'});
+        state.me = me;
+        if (!me.authenticated) {
+          showAuth(false);
+          return;
+        }
+        if (me.user.status !== 'approved' || !me.user.household_id) {
+          showAuth(true, me.user.household_name);
+          return;
+        }
+        document.getElementById('auth-view').classList.add('hidden');
+        document.getElementById('app-view').classList.remove('hidden');
+        document.getElementById('bottom-nav').classList.remove('hidden');
+        document.getElementById('hdr-sub').textContent = `${me.user.household_name} · ${me.user.display_name}`;
+        await flushQueue();
+        await refreshAll();
+      } catch (err) {
+        const cached = localStorage.getItem(CACHE_KEY);
+        if (cached) {
+          state.dash = JSON.parse(cached);
+          document.getElementById('auth-view').classList.add('hidden');
+          document.getElementById('app-view').classList.remove('hidden');
+          document.getElementById('bottom-nav').classList.remove('hidden');
+          renderDashboard();
+          toast('Modo offline com dados em cache.');
+        } else {
+          showAuth(false);
+        }
+      }
+    }
+
+    function showAuth(pending, houseName = '') {
+      document.getElementById('auth-view').classList.remove('hidden');
+      document.getElementById('app-view').classList.add('hidden');
+      document.getElementById('bottom-nav').classList.add('hidden');
+      document.getElementById('hdr-sub').textContent = pending ? 'Aguardando aprovação' : 'Acesso seguro';
+      document.getElementById('pending-box').style.display = pending ? 'block' : 'none';
+      document.getElementById('login-card').style.display = pending ? 'none' : 'block';
+      document.getElementById('pending-house').textContent = houseName || 'Casa';
+    }
+
+    function toggleAuthMode() {
+      state.authMode = state.authMode === 'login' ? 'register' : 'login';
+      const reg = state.authMode === 'register';
+      document.getElementById('auth-title').textContent = reg ? 'Criar Conta (LGPD)' : 'Entrar no SmartCart';
+      document.getElementById('auth-toggle-btn').textContent = reg ? 'Já tenho conta' : 'Criar Conta';
+      document.getElementById('auth-submit-btn').textContent = reg ? 'Cadastrar' : 'Entrar';
+      ['auth-name', 'auth-invite', 'auth-hname', 'auth-terms-wrap'].forEach(id => {
+        document.getElementById(id).classList.toggle('hidden', !reg);
+      });
+    }
+
+    async function submitAuth() {
+      try {
+        const username = document.getElementById('auth-user').value.trim();
+        const password = document.getElementById('auth-pass').value;
+        if (state.authMode === 'login') {
+          const res = await api('auth/login', {method: 'POST', body: JSON.stringify({username, password})});
+          if (res.token) localStorage.setItem('smartcart_token', res.token);
+        } else {
+          const res = await api('auth/register', {
+            method: 'POST',
+            body: JSON.stringify({
+              username,
+              display_name: document.getElementById('auth-name').value.trim(),
+              password,
+              invite_code: document.getElementById('auth-invite').value.trim(),
+              household_name: document.getElementById('auth-hname').value.trim(),
+              accept_terms: document.getElementById('auth-terms').checked
+            })
+          });
+          if (res.token) localStorage.setItem('smartcart_token', res.token);
+          toast(res.message || 'Conta criada!');
+        }
+        await boot();
+      } catch (e) {
+        toast(e.message);
+      }
+    }
+
+    async function logout() {
+      await api('auth/logout', {method: 'POST'}).catch(() => {});
+      localStorage.removeItem('smartcart_token');
+      await boot();
+    }
+
+    async function refreshAll() {
+      const [dash, analytics, me] = await Promise.all([
+        api('dashboard', {method: 'GET'}),
+        api('analytics', {method: 'GET'}),
+        api('me', {method: 'GET'})
+      ]);
+      state.dash = dash;
+      state.analytics = analytics;
+      state.me = me;
+      localStorage.setItem(CACHE_KEY, JSON.stringify(dash));
+      renderDashboard();
+      renderForecast();
+      renderAnalytics();
+      renderFamily();
+    }
+
+    function switchTab(tab) {
+      state.tab = tab;
+      ['list', 'forecast', 'analytics', 'family'].forEach(t => {
+        document.getElementById('tab-' + t).classList.toggle('hidden', t !== tab);
+      });
+      document.querySelectorAll('#bottom-nav button').forEach(b => {
+        b.classList.toggle('active', b.dataset.tab === tab);
+      });
+    }
+
+    function renderDashboard() {
+      const d = state.dash;
+      if (!d) return;
+
+      const sel = document.getElementById('store-select');
+      const stores = d.stores || [];
+      sel.innerHTML = stores.map(s => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('');
+      if (state.selectedStore && stores.some(s => s.id === state.selectedStore)) {
+        sel.value = state.selectedStore;
+      } else if (stores.length) {
+        state.selectedStore = stores[0].id;
+        sel.value = state.selectedStore;
+      }
+
+      document.getElementById('catalog-datalist').innerHTML = (d.catalog || []).map(c => `<option value="${esc(c.name)}">`).join('');
+
+      const cs = d.cart_summary || {};
+      document.getElementById('cart-count').textContent = `${cs.checked_items || 0}/${cs.total_items || 0}`;
+      document.getElementById('cart-total').textContent = fmtBRL(cs.cart_total_brl || 0);
+      document.getElementById('finish-btn').disabled = !(cs.checked_items > 0);
+
+      const sug = d.replenish_suggestions || [];
+      const banner = document.getElementById('due-banner');
+      banner.classList.toggle('hidden', sug.length === 0);
+      if (sug.length) {
+        document.getElementById('due-names').textContent = sug.slice(0, 4).map(s => s.name).join(', ') + (sug.length > 4 ? ` +${sug.length - 4}` : '');
+      }
+
+      const listEl = document.getElementById('list-container');
+      const items = d.active_list || [];
+      if (!items.length) {
+        listEl.innerHTML = `<div class="card" style="text-align:center;color:var(--muted)">Lista vazia! Adicione itens acima para começar sua próxima compra.</div>`;
+        return;
+      }
+
+      listEl.innerHTML = items.map(it => {
+        const lastIsBulk = (it.last_unit === 'kg' || it.last_unit === 'L') && (!it.last_pack_size || it.last_pack_size === 1);
+        const lastNoteTxt = it.last_note ? ` · ${esc(it.last_note)}` : '';
+        const lastInfo = it.last_price > 0
+          ? (lastIsBulk
+            ? `Último: <strong>${fmtBRL(it.last_price)}/${esc(it.last_unit)}</strong>${lastNoteTxt} · há ${it.days_since_last}d em ${esc(it.last_store_name)}`
+            : `Último: <strong>${fmtBRL(it.last_price)}</strong> (${it.last_pack_size || 1}${esc(it.last_unit || it.unit)})${lastNoteTxt} · há ${it.days_since_last}d em ${esc(it.last_store_name)}`)
+          : '1ª compra registrada neste catálogo';
+        let dueBadge = '';
+        if (it.replenish_status === 'overdue') dueBadge = `<span class="pill red">⚠️ Vencido</span>`;
+        else if (it.replenish_status === 'soon') dueBadge = `<span class="pill amber">⏳ Acabando</span>`;
+
+        let diffBadge = '';
+        if (it.checked && it.paid_unit_price > 0 && it.last_price > 0) {
+          const pct = it.norm_diff_pct || it.price_diff_pct;
+          if (pct < 0) diffBadge = `<span class="pill green">↓ ${Math.abs(pct).toFixed(1)}%</span>`;
+          else if (pct > 0) diffBadge = `<span class="pill red">↑ ${pct.toFixed(1)}%</span>`;
+          else diffBadge = `<span class="pill blue">= Mesmo</span>`;
+        }
+
+        const packText = (it.pack_size && it.pack_size !== 1) ? ` (${it.pack_size}${esc(it.unit)})` : ` ${esc(it.unit)}`;
+        const noteTag = it.note ? `<span class="note-tag">📝 ${esc(it.note)}</span>` : '';
+        return `
+          <div class="item-card ${it.checked ? 'checked' : ''}">
+            <button class="chk-btn ${it.checked ? 'done' : ''}" onclick="${it.checked ? `uncheckItem('${esc(it.id)}')` : `openCheckModal('${esc(it.id)}', false)`}" title="${it.checked ? 'Voltar para pendente' : 'Marcar no carrinho'}">${it.checked ? '✓' : '○'}</button>
+            <div class="item-main">
+              <div class="item-title">
+                <span class="nm">${esc(it.name)}</span>
+                <span class="pill">${it.planned_qty}${packText}</span>
+                ${noteTag}
+                ${dueBadge}
+              </div>
+              <div class="item-sub">${lastInfo}</div>
+            </div>
+            <div class="item-price-col">
+              ${it.checked
+                ? `<button type="button" class="price-tap" onclick="openCheckModal('${esc(it.id)}', true)" title="Clique para editar">${fmtBRL(it.paid_total_price)}</button>${diffBadge}<div class="row" style="gap:4px"><button class="sm" onclick="openCheckModal('${esc(it.id)}', true)" title="Editar item no carrinho">✏️</button><button class="sm danger" onclick="deleteItem('${esc(it.id)}')" title="Remover">🗑️</button></div>`
+                : `<button class="sm" onclick="openCheckModal('${esc(it.id)}', false)">R$ Preço</button><button class="sm danger" onclick="deleteItem('${esc(it.id)}')" title="Remover">🗑️</button>`}
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function onStoreChange() {
+      state.selectedStore = document.getElementById('store-select').value;
+      localStorage.setItem('smartcart_store', state.selectedStore);
+    }
+
+    function onSelectCatalogName() {
+      const val = document.getElementById('add-name').value.trim().toLowerCase();
+      const hit = (state.dash?.catalog || []).find(c => c.name.toLowerCase() === val);
+      if (hit) {
+        document.getElementById('add-unit').value = hit.default_unit || 'un';
+        const noteEl = document.getElementById('add-note');
+        if (noteEl && !noteEl.value.trim() && (hit.last_note || hit.default_note)) {
+          noteEl.value = hit.last_note || hit.default_note || '';
+        }
+      }
+    }
+
+    async function addItem() {
+      const name = document.getElementById('add-name').value.trim();
+      if (!name) return;
+      const body = {
+        name,
+        planned_qty: parseFloat(document.getElementById('add-qty').value) || 1,
+        unit: document.getElementById('add-unit').value,
+        note: (document.getElementById('add-note').value || '').trim()
+      };
+      document.getElementById('add-name').value = '';
+      document.getElementById('add-qty').value = '1';
+      document.getElementById('add-note').value = '';
+      try {
+        await api('list/items', {method: 'POST', body: JSON.stringify(body)});
+        await refreshAll();
+      } catch {
+        queueMutation('list/items', 'POST', body);
+      }
+    }
+
+    async function addSingleToList(name, unit, pack) {
+      await api('list/items', {method: 'POST', body: JSON.stringify({name, planned_qty: 1, unit, pack_size: pack || 1})});
+      toast(`${name} incluído na lista!`);
+      await refreshAll();
+    }
+
+    async function addAllSuggestions() {
+      try {
+        const r = await api('list/items', {method: 'POST', body: JSON.stringify({add_suggestions: true})});
+        toast(`${r.added || 0} itens incluídos na lista!`);
+        await refreshAll();
+      } catch (e) { toast(e.message); }
+    }
+
+    async function deleteItem(id) {
+      try {
+        await api('list/items/' + id, {method: 'DELETE'});
+        await refreshAll();
+      } catch {
+        queueMutation('list/items/' + id, 'DELETE', {});
+      }
+    }
+
+    async function openStoresModal() {
+      state.editingStoreId = null;
+      document.getElementById('new-store-name').value = '';
+      renderStoresModal();
+      document.getElementById('stores-modal').classList.add('open');
+    }
+
+    function renderStoresModal() {
+      const stores = state.dash?.stores || [];
+      const el = document.getElementById('stores-modal-list');
+      if (!stores.length) {
+        el.innerHTML = '<div style="color:var(--muted);font-size:.85rem">Nenhum mercado cadastrado.</div>';
+        return;
+      }
+      el.innerHTML = stores.map(s => {
+        if (state.editingStoreId === s.id) {
+          return `
+            <div class="row" style="padding:7px 0;border-bottom:1px solid var(--border)">
+              <input id="edit-store-input" value="${esc(s.name)}" style="flex:1" onkeydown="if(event.key==='Enter')saveStoreRename('${esc(s.id)}')">
+              <button class="sm primary" onclick="saveStoreRename('${esc(s.id)}')">Salvar</button>
+              <button class="sm" onclick="cancelStoreEdit()">Cancelar</button>
+            </div>
+          `;
+        }
+        return `
+          <div class="row" style="justify-content:space-between;padding:7px 0;border-bottom:1px solid var(--border)">
+            <strong>${esc(s.name)}</strong>
+            <div class="row" style="gap:6px">
+              <button class="sm" onclick="startStoreEdit('${esc(s.id)}')" title="Editar">✏️ Editar</button>
+              <button class="sm danger" onclick="deleteStore('${esc(s.id)}')" title="Excluir">🗑️</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    async function createStoreFromModal() {
+      const inp = document.getElementById('new-store-name');
+      const name = inp.value.trim();
+      if (!name) return;
+      try {
+        const st = await api('stores', {method: 'POST', body: JSON.stringify({name})});
+        state.selectedStore = st.id;
+        localStorage.setItem('smartcart_store', st.id);
+        inp.value = '';
+        await refreshAll();
+        renderStoresModal();
+        toast(`Mercado "${st.name}" adicionado!`);
+      } catch (e) { toast(e.message); }
+    }
+
+    function startStoreEdit(id) {
+      state.editingStoreId = id;
+      renderStoresModal();
+      setTimeout(() => {
+        const inp = document.getElementById('edit-store-input');
+        if (inp) { inp.focus(); inp.select(); }
+      }, 40);
+    }
+
+    function cancelStoreEdit() {
+      state.editingStoreId = null;
+      renderStoresModal();
+    }
+
+    async function saveStoreRename(id) {
+      const inp = document.getElementById('edit-store-input');
+      const name = (inp ? inp.value : '').trim();
+      if (!name) return;
+      try {
+        await api('stores/' + id, {method: 'PATCH', body: JSON.stringify({name})});
+        state.editingStoreId = null;
+        await refreshAll();
+        renderStoresModal();
+        toast(`Mercado renomeado para "${name}"!`);
+      } catch (e) { toast(e.message); }
+    }
+
+    async function deleteStore(id) {
+      const st = (state.dash?.stores || []).find(x => x.id === id);
+      const label = st ? st.name : 'este mercado';
+      if (!confirm(`Excluir "${label}" da lista de mercados? Compras antigas já finalizadas serão preservadas.`)) return;
+      try {
+        await api('stores/' + id, {method: 'DELETE'});
+        if (state.selectedStore === id) {
+          state.selectedStore = '';
+          localStorage.removeItem('smartcart_store');
+        }
+        await refreshAll();
+        renderStoresModal();
+        toast(`Mercado "${label}" excluído.`);
+      } catch (e) { toast(e.message); }
+    }
+
+    function setPriceMode(mode) {
+      state.priceMode = mode === 'weight' ? 'weight' : 'unit';
+      const isW = state.priceMode === 'weight';
+      document.getElementById('pm-unit-section').classList.toggle('hidden', isW);
+      document.getElementById('pm-weight-section').classList.toggle('hidden', !isW);
+      document.getElementById('pm-mode-unit').className = 'sm' + (isW ? '' : ' primary');
+      document.getElementById('pm-mode-weight').className = 'sm' + (isW ? ' primary' : '');
+      updatePricePreview();
+    }
+
+    function getWeightBase() {
+      const val = parseFloat(document.getElementById('pm-weight-val').value) || 0;
+      const u = document.getElementById('pm-weight-unit').value;
+      if (u === 'g') return { qty: val / 1000.0, base: 'kg' };
+      if (u === 'ml') return { qty: val / 1000.0, base: 'L' };
+      return { qty: val, base: u };
+    }
+
+    function onWeightInput() {
+      const wb = getWeightBase();
+      document.getElementById('pm-rate-base').textContent = wb.base;
+      const tot = parseFloat(document.getElementById('pm-total').value) || 0;
+      const rate = parseFloat(document.getElementById('pm-unit-rate').value) || 0;
+      if (wb.qty > 0) {
+        if (state.lastWeightDriver === 'rate' && rate > 0) {
+          document.getElementById('pm-total').value = (wb.qty * rate).toFixed(2);
+        } else if (tot > 0) {
+          document.getElementById('pm-unit-rate').value = (tot / wb.qty).toFixed(2);
+        }
+      }
+      updatePricePreview();
+    }
+
+    function onTotalInput() {
+      state.lastWeightDriver = 'total';
+      const wb = getWeightBase();
+      const tot = parseFloat(document.getElementById('pm-total').value) || 0;
+      if (wb.qty > 0 && tot >= 0) {
+        document.getElementById('pm-unit-rate').value = tot > 0 ? (tot / wb.qty).toFixed(2) : '';
+      }
+      updatePricePreview();
+    }
+
+    function onRateInput() {
+      state.lastWeightDriver = 'rate';
+      const wb = getWeightBase();
+      const rate = parseFloat(document.getElementById('pm-unit-rate').value) || 0;
+      if (wb.qty > 0 && rate >= 0) {
+        document.getElementById('pm-total').value = rate > 0 ? (wb.qty * rate).toFixed(2) : '';
+      }
+      updatePricePreview();
+    }
+
+    function stepPmQty(delta) {
+      const inp = document.getElementById('pm-qty');
+      const cur = parseFloat(inp.value) || 1;
+      const next = Math.max(0.01, Math.round((cur + delta) * 100) / 100);
+      inp.value = next;
+      updatePricePreview();
+    }
+
+    async function uncheckItem(id) {
+      try {
+        await api('list/items/' + id, {method: 'PATCH', body: JSON.stringify({checked: false})});
+        await refreshAll();
+      } catch {
+        queueMutation('list/items/' + id, 'PATCH', {checked: false});
+      }
+    }
+
+    async function uncheckFromModal() {
+      if (!state.editingItem) return;
+      const id = state.editingItem.id;
+      closeModal('price-modal');
+      await uncheckItem(id);
+    }
+
+    function openCheckModal(id, editMode = false) {
+      const it = (state.dash?.active_list || []).find(x => x.id === id);
+      if (!it) return;
+      if (it.checked && !editMode) {
+        uncheckItem(id);
+        return;
+      }
+      state.editingItem = it;
+      state.editingItemIsEdit = Boolean(editMode && it.checked);
+      document.getElementById('pm-title').textContent = state.editingItemIsEdit ? `✏️ Editar · ${it.name}` : it.name;
+      document.getElementById('pm-confirm-btn').textContent = state.editingItemIsEdit ? '💾 Salvar' : '✅ Confirmar';
+      document.getElementById('pm-uncheck-btn').classList.toggle('hidden', !state.editingItemIsEdit);
+      const lastNoteSuffix = it.last_note ? ` · ${it.last_note}` : '';
+      document.getElementById('pm-last').textContent = it.last_price > 0
+        ? `Anterior: ${fmtBRL(it.last_price)} (${it.last_pack_size || 1}${it.last_unit || it.unit})${lastNoteSuffix} em ${it.last_store_name} há ${it.days_since_last} dias`
+        : 'Primeira compra deste item';
+
+      const isWeightDefault = ['kg', 'g', 'L', 'ml'].includes(it.unit) && (!it.pack_size || it.pack_size === 1);
+      // Unit fields
+      document.getElementById('pm-price').value = it.paid_unit_price > 0 ? it.paid_unit_price : (it.last_price > 0 ? it.last_price : '');
+      document.getElementById('pm-qty').value = it.planned_qty || 1;
+      document.getElementById('pm-pack').value = it.pack_size || 1;
+      document.getElementById('pm-pack-unit').value = it.unit || 'un';
+      document.getElementById('pm-pack-details').open = (it.pack_size && it.pack_size !== 1);
+      document.getElementById('pm-note').value = it.note || it.last_note || '';
+
+      // Weight fields
+      const wUnit = ['kg', 'g', 'L', 'ml'].includes(it.unit) ? it.unit : 'kg';
+      document.getElementById('pm-weight-unit').value = wUnit;
+      document.getElementById('pm-weight-val').value = it.planned_qty || 1;
+      if (state.editingItemIsEdit && isWeightDefault && (it.paid_total_price > 0 || it.paid_unit_price > 0)) {
+        const rate = it.paid_unit_price > 0 ? it.paid_unit_price : (it.paid_total_price / (it.planned_qty || 1));
+        document.getElementById('pm-unit-rate').value = rate.toFixed(2);
+        document.getElementById('pm-total').value = (it.paid_total_price > 0 ? it.paid_total_price : (rate * (it.planned_qty || 1))).toFixed(2);
+        state.lastWeightDriver = 'total';
+      } else {
+        const baseRate = (it.last_normalized_price > 0 && ['kg', 'L'].includes(it.last_normalized_base)) ? it.last_normalized_price : (it.last_price || 0);
+        document.getElementById('pm-unit-rate').value = baseRate > 0 ? baseRate.toFixed(2) : '';
+        const wb = getWeightBase();
+        document.getElementById('pm-rate-base').textContent = wb.base;
+        document.getElementById('pm-total').value = (baseRate > 0 && wb.qty > 0) ? (wb.qty * baseRate).toFixed(2) : '';
+        state.lastWeightDriver = 'rate';
+      }
+      document.getElementById('pm-rate-base').textContent = getWeightBase().base;
+
+      setPriceMode(isWeightDefault ? 'weight' : 'unit');
+      document.getElementById('price-modal').classList.add('open');
+      setTimeout(() => {
+        const focusEl = isWeightDefault ? document.getElementById('pm-total') : document.getElementById('pm-price');
+        if (focusEl) focusEl.focus();
+      }, 80);
+    }
+
+    function normalizeClient(price, pack, unit) {
+      pack = pack > 0 ? pack : 1;
+      if (unit === 'g') return {p: price / (pack / 1000), base: 'kg'};
+      if (unit === 'kg') return {p: price / pack, base: 'kg'};
+      if (unit === 'ml') return {p: price / (pack / 1000), base: 'L'};
+      if (unit === 'L') return {p: price / pack, base: 'L'};
+      return {p: price / pack, base: 'un'};
+    }
+
+    function updatePricePreview() {
+      const it = state.editingItem;
+      if (!it) return;
+      let tot = 0, norm = {p: 0, base: 'un'}, ready = false;
+      if (state.priceMode === 'weight') {
+        const wb = getWeightBase();
+        const rate = parseFloat(document.getElementById('pm-unit-rate').value) || 0;
+        tot = parseFloat(document.getElementById('pm-total').value) || (wb.qty * rate);
+        norm = {p: rate, base: wb.base};
+        ready = rate > 0 && wb.qty > 0;
+      } else {
+        const p = parseFloat(document.getElementById('pm-price').value) || 0;
+        const q = parseFloat(document.getElementById('pm-qty').value) || 1;
+        const pk = parseFloat(document.getElementById('pm-pack').value) || 1;
+        const pu = document.getElementById('pm-pack-unit').value || it.unit || 'un';
+        tot = p * q;
+        norm = normalizeClient(p, pk, pu);
+        ready = p > 0;
+      }
+      let msg = `Total no carrinho: ${fmtBRL(tot)} (${fmtBRL(norm.p)}/${norm.base})`;
+      if (ready && it.last_normalized_price > 0 && norm.base === it.last_normalized_base) {
+        const pct = ((norm.p - it.last_normalized_price) / it.last_normalized_price) * 100;
+        if (pct < 0) msg += ` · ↓ ${Math.abs(pct).toFixed(1)}% mais barato/${norm.base}!`;
+        else if (pct > 0) msg += ` · ↑ ${pct.toFixed(1)}% mais caro/${norm.base}`;
+        else msg += ' · Mesmo preço real';
+      }
+      document.getElementById('pm-diff').textContent = msg;
+    }
+
+    async function confirmCheckPrice() {
+      const it = state.editingItem;
+      if (!it) return;
+      const noteVal = (document.getElementById('pm-note').value || '').trim();
+      let body;
+      if (state.priceMode === 'weight') {
+        const wb = getWeightBase();
+        const tot = parseFloat(document.getElementById('pm-total').value) || 0;
+        let rate = parseFloat(document.getElementById('pm-unit-rate').value) || 0;
+        if (wb.qty <= 0) { toast('Informe o peso/volume levado.'); return; }
+        if (rate <= 0 && tot > 0) rate = tot / wb.qty;
+        body = {
+          checked: true,
+          planned_qty: Number(wb.qty.toFixed(3)),
+          unit: wb.base,
+          pack_size: 1,
+          paid_unit_price: Number(rate.toFixed(2)),
+          paid_total_price: tot > 0 ? Number(tot.toFixed(2)) : Number((wb.qty * rate).toFixed(2)),
+          note: noteVal,
+          store_id: state.selectedStore
+        };
+      } else {
+        body = {
+          checked: true,
+          paid_unit_price: parseFloat(document.getElementById('pm-price').value) || 0,
+          planned_qty: parseFloat(document.getElementById('pm-qty').value) || 1,
+          pack_size: parseFloat(document.getElementById('pm-pack').value) || 1,
+          unit: document.getElementById('pm-pack-unit').value || it.unit || 'un',
+          note: noteVal,
+          store_id: state.selectedStore
+        };
+      }
+      closeModal('price-modal');
+      try {
+        await api('list/items/' + it.id, {method: 'PATCH', body: JSON.stringify(body)});
+        await refreshAll();
+      } catch {
+        it.checked = true;
+        it.paid_unit_price = body.paid_unit_price;
+        it.paid_total_price = body.paid_unit_price * body.planned_qty;
+        renderDashboard();
+        queueMutation('list/items/' + it.id, 'PATCH', body);
+      }
+    }
+
+    async function finishTrip() {
+      const storeId = document.getElementById('store-select').value;
+      const dateStr = document.getElementById('trip-date').value;
+      try {
+        const res = await api('trips/finish', {
+          method: 'POST',
+          body: JSON.stringify({store_id: storeId, purchased_at: dateStr})
+        });
+        toast(`Compra salva (${res.store_name} · ${fmtBRL(res.total_spent)})!`);
+        await refreshAll();
+      } catch (e) { toast(e.message); }
+    }
+
+    function renderForecast() {
+      const a = state.analytics;
+      if (!a) return;
+      document.getElementById('fc-annual').textContent = fmtBRL(a.annual_forecast_brl);
+      document.getElementById('fc-month').textContent = fmtBRL(a.month_spend_brl);
+      document.getElementById('fc-30d').textContent = fmtBRL(a.last_30d_spend_brl);
+      document.getElementById('fc-trips').textContent = a.total_trips || 0;
+
+      const list = a.catalog_forecast || [];
+      const el = document.getElementById('forecast-list');
+      if (!list.length) {
+        el.innerHTML = '<div style="color:var(--muted)">Finalize compras para calcular a duração e a previsão anual de cada item.</div>';
+        return;
+      }
+      el.innerHTML = list.map(c => {
+        const stMap = {
+          overdue: ['red', 'Vencido'],
+          soon: ['amber', 'Acabando'],
+          ok: ['green', 'Em dia'],
+          learning: ['blue', 'Aprendendo'],
+          never: ['', 'Sem histórico']
+        };
+        const [clr, lbl] = stMap[c.replenish_status] || ['', ''];
+        const dur = c.avg_duration_days > 0 ? `Dura ~${c.avg_duration_days}d · Próx: ${c.next_due_in_days}d` : `${c.purchase_count} compra(s)`;
+        const best = c.best_price > 0 ? `Menor: ${fmtBRL(c.best_raw_price)} (${esc(c.best_store_name)} · ${esc(c.best_weekday_name)})` : '';
+        const ann = c.annual_cost_brl > 0 ? `~${c.annual_trips}x/ano · ${fmtBRL(c.annual_cost_brl)}/ano` : '';
+        return `
+          <div class="item-card">
+            <div class="item-main">
+              <div class="item-title">${esc(c.name)} <span class="pill ${clr}">${lbl}</span></div>
+              <div class="item-sub">${dur}${best ? ' · ' + best : ''}${ann ? '<br>' + ann : ''}</div>
+            </div>
+            <div class="row">
+              <button class="sm" onclick="openItemHistory('${esc(c.id)}')">📈</button>
+              <button class="sm primary" onclick="addSingleToList('${esc(c.name)}','${esc(c.default_unit)}',${c.default_pack_size || 1})">+ Lista</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderAnalytics() {
+      const a = state.analytics;
+      if (!a) return;
+      document.getElementById('an-best-day').textContent = a.best_weekday || 'Aprendendo...';
+      document.getElementById('an-best-store').textContent = a.best_store || 'Aprendendo...';
+
+      document.getElementById('weekday-list').innerHTML = (a.weekdays || []).map(w => {
+        const clr = w.samples === 0 ? '' : (w.avg_diff_pct <= 0 ? 'green' : 'red');
+        const txt = w.samples === 0 ? 'Sem comparação' : `${w.avg_diff_pct > 0 ? '+' : ''}${w.avg_diff_pct}% vs média (${w.samples} itens)`;
+        return `<div class="row" style="justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border)">
+          <strong>${esc(w.name)}</strong>
+          <span class="pill ${clr}">${txt}</span>
+        </div>`;
+      }).join('');
+
+      document.getElementById('store-list').innerHTML = (a.stores || []).map(s => {
+        const clr = s.samples === 0 ? '' : (s.avg_diff_pct <= 0 ? 'green' : 'red');
+        return `<div class="row" style="justify-content:space-between;padding:7px 0;border-bottom:1px solid var(--border)">
+          <div><strong>${esc(s.store_name)}</strong><div style="font-size:.75rem;color:var(--muted)">${s.trips_count} visitas · ${s.lowest_price_wins} vitórias de menor preço · ${fmtBRL(s.total_spent)}</div></div>
+          <span class="pill ${clr}">${s.samples > 0 ? (s.avg_diff_pct > 0 ? '+' : '') + s.avg_diff_pct + '%' : '—'}</span>
+        </div>`;
+      }).join('') || '<div style="color:var(--muted)">Sem dados de mercado ainda.</div>';
+
+      document.getElementById('trips-list').innerHTML = (a.recent_trips || []).map(t => `
+        <div class="trip-row" onclick="openTripDetail('${esc(t.id)}')">
+          <div style="min-width:0;flex:1">
+            <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
+              <strong>${esc(t.store_name)}</strong>
+              <span style="font-size:.78rem;color:var(--muted)">(${esc(t.weekday_name)})</span>
+              ${t.nfce_validated ? '<span class="pill green" style="padding:2px 7px;font-size:.68rem">✅ Nota</span>' : '<span class="pill" style="padding:2px 7px;font-size:.68rem;color:var(--muted)">Sem nota</span>'}
+            </div>
+            <div style="font-size:.75rem;color:var(--muted);margin-top:2px">${esc((t.purchased_at||'').slice(0,10))} · ${t.items_count} itens · ${esc(t.buyer_name)}</div>
+          </div>
+          <div class="row" style="gap:8px;flex:0 0 auto">
+            <strong>${fmtBRL(t.total_spent)}</strong>
+            <span style="color:var(--muted);font-size:1.1rem">›</span>
+          </div>
+        </div>
+      `).join('') || '<div style="color:var(--muted)">Nenhuma compra finalizada ainda.</div>';
+    }
+
+    async function openTripDetail(tripId) {
+      try {
+        const res = await api('trips/' + encodeURIComponent(tripId), {method: 'GET'});
+        const t = res.trip || {};
+        document.getElementById('tm-title').textContent = `🧾 ${t.store_name || 'Compra'}`;
+        const badge = document.getElementById('tm-nfce-badge');
+        badge.className = 'pill ' + (t.nfce_validated ? 'green' : '');
+        badge.textContent = t.nfce_validated ? '✅ Validada c/ Nota' : 'Sem nota';
+        const dtStr = (t.purchased_at || '').slice(0, 16).replace('T', ' ');
+        document.getElementById('tm-meta').innerHTML =
+          `${esc(dtStr)} (${esc(t.weekday_name)}) · <strong>${t.items_count}</strong> itens · Total: <strong style="color:var(--green)">${fmtBRL(t.total_spent)}</strong> · ${esc(t.buyer_name || '')}`;
+        const items = res.items || [];
+        document.getElementById('tm-items').innerHTML = items.length ? items.map(it => {
+          const packTxt = (it.pack_size && it.pack_size !== 1) ? ` × ${it.pack_size}${esc(it.unit)}` : ` ${esc(it.unit)}`;
+          const noteTxt = it.note ? `<div style="font-size:.74rem;color:#7dd3fc;margin-top:2px">📝 ${esc(it.note)}</div>` : '';
+          return `
+            <div class="row" style="justify-content:space-between;padding:8px 0;border-bottom:1px solid var(--border);gap:8px">
+              <div style="flex:1;min-width:0">
+                <strong>${esc(it.item_name)}</strong>
+                <div style="font-size:.75rem;color:var(--muted)">${it.qty}${packTxt} × ${fmtBRL(it.unit_price)} (${fmtBRL(it.normalized_price)}/${esc(it.normalized_base)})</div>
+                ${noteTxt}
+              </div>
+              <div class="row" style="gap:6px;flex:0 0 auto">
+                <strong>${fmtBRL(it.total_price)}</strong>
+                <button class="sm" type="button" onclick="openItemHistory('${esc(it.item_id)}')" title="Histórico de preço">📈</button>
+              </div>
+            </div>`;
+        }).join('') : '<div style="color:var(--muted);font-size:.85rem">Nenhum item registrado nesta compra.</div>';
+
+        const valBtn = document.getElementById('tm-validate-btn');
+        valBtn.textContent = t.nfce_validated ? '🔄 Revalidar Nota' : '📷 Validar c/ QR Nota';
+        valBtn.onclick = () => openNFCeModalForTrip(t.id, t);
+        document.getElementById('tm-delete-btn').onclick = () => deleteTrip(t.id, t.store_name);
+        document.getElementById('trip-modal').classList.add('open');
+      } catch (e) { toast(e.message); }
+    }
+
+    async function deleteTrip(tripId, storeName) {
+      if (!confirm(`Excluir a compra em "${storeName || 'Mercado'}" e todos os itens dela?`)) return;
+      try {
+        await api('trips/' + encodeURIComponent(tripId), {method: 'DELETE'});
+        closeModal('trip-modal');
+        toast('Compra excluída.');
+        await refreshAll();
+      } catch (e) { toast(e.message); }
+    }
+
+    function openNFCeModalForTrip(tripId, tripObj) {
+      closeModal('trip-modal');
+      openNFCeModal(tripId, tripObj);
+    }
+
+    function renderFamily() {
+      const me = state.me;
+      if (!me || !me.user) return;
+      const u = me.user;
+      document.getElementById('fam-house-name').textContent = u.household_name || '—';
+      document.getElementById('fam-invite').textContent = me.invite_code || '—';
+      document.getElementById('rotate-inv-btn').classList.toggle('hidden', u.role !== 'owner');
+      document.getElementById('del-account-btn').classList.toggle('hidden', u.via_ingress);
+      document.getElementById('logout-btn').classList.toggle('hidden', u.via_ingress);
+      document.getElementById('audit-btn').classList.toggle('hidden', !me.can_view_audit);
+      const pubUrl = (me.public_https_url || '').trim();
+      document.getElementById('public-url-wrap').classList.toggle('hidden', !pubUrl);
+      if (pubUrl) {
+        document.getElementById('fam-public-url').textContent = pubUrl;
+        document.getElementById('open-url-link').href = pubUrl;
+      }
+
+      const pend = me.pending_requests || [];
+      document.getElementById('pending-reqs-wrap').classList.toggle('hidden', pend.length === 0);
+      document.getElementById('pending-reqs-list').innerHTML = pend.map(p => `
+        <div class="item-card">
+          <div class="item-main"><strong>${esc(p.display_name)}</strong> <span style="color:var(--muted)">@${esc(p.username)}</span></div>
+          <div class="row">
+            <button class="sm primary" onclick="decideMember('${esc(p.user_id)}','approve')">Aprovar</button>
+            <button class="sm danger" onclick="decideMember('${esc(p.user_id)}','revoke')">Recusar</button>
+          </div>
+        </div>
+      `).join('');
+
+      document.getElementById('members-list').innerHTML = (me.members || []).map(m => `
+        <div class="row" style="justify-content:space-between;padding:6px 0;border-bottom:1px solid var(--border)">
+          <div><strong>${esc(m.display_name)}</strong> <span style="color:var(--muted);font-size:.78rem">@${esc(m.username)} · ${esc(m.role)}</span></div>
+          <div class="row">
+            <span class="pill ${m.status==='approved'?'green':(m.status==='pending'?'amber':'red')}">${esc(m.status)}</span>
+            ${u.role === 'owner' && m.user_id !== u.user_id && m.status === 'approved' ? `<button class="sm danger" onclick="decideMember('${esc(m.user_id)}','revoke')">Revogar</button>` : ''}
+          </div>
+        </div>
+      `).join('');
+
+      const approvedHouses = (me.memberships || []).filter(x => x.status === 'approved');
+      document.getElementById('house-switcher').innerHTML = approvedHouses.length > 1
+        ? approvedHouses.map(h => `<button class="sm ${h.household_id===u.household_id?'primary':''}" onclick="switchHouse('${esc(h.household_id)}')">${esc(h.household_name)}</button>`).join(' ')
+        : '';
+    }
+
+    async function openAuditModal() {
+      const el = document.getElementById('audit-modal-list');
+      el.innerHTML = 'Carregando...';
+      document.getElementById('audit-modal').classList.add('open');
+      try {
+        const res = await api('audit', {method: 'GET'});
+        const rows = res.audit_logs || [];
+        el.innerHTML = rows.length ? rows.map(a =>
+          `<div style="padding:5px 0;border-bottom:1px solid var(--border)">[${esc((a.created_at||'').slice(0,16).replace('T',' '))}] <strong>${esc(a.user_name)}</strong>: ${esc(a.action)} — ${esc(a.details)}</div>`
+        ).join('') : 'Sem registros de auditoria.';
+      } catch (e) {
+        el.innerHTML = `<span style="color:var(--red)">${esc(e.message)}</span>`;
+      }
+    }
+
+    async function openItemHistory(id) {
+      try {
+        const res = await api(`items/${id}/history`, {method: 'GET'});
+        document.getElementById('hm-title').textContent = `📈 ${res.item.name}`;
+        const rows = res.history || [];
+        document.getElementById('hm-body').innerHTML = rows.length ? rows.slice().reverse().map(r => `
+          <div class="row" style="justify-content:space-between;padding:7px 0;border-bottom:1px solid var(--border)">
+            <div><strong>${esc(r.store_name)}</strong> (${esc(r.weekday_name)})<div style="font-size:.75rem;color:var(--muted)">${esc((r.purchased_at||'').slice(0,10))} · ${r.qty} x ${r.pack_size}${esc(r.unit)}</div>${r.note ? `<div style="font-size:.74rem;color:#7dd3fc;margin-top:2px">📝 ${esc(r.note)}</div>` : ''}</div>
+            <div style="text-align:right"><strong>${fmtBRL(r.unit_price)}</strong><div style="font-size:.74rem;color:var(--muted)">${fmtBRL(r.normalized_price)}/${esc(r.normalized_base)}</div></div>
+          </div>
+        `).join('') : '<div style="color:var(--muted)">Sem histórico registrado para este item.</div>';
+        document.getElementById('hist-modal').classList.add('open');
+      } catch (e) { toast(e.message); }
+    }
+
+    function closeModal(id) { document.getElementById(id).classList.remove('open'); }
+
+    // --- Calculadora Comparadora de Preços ---
+    function defaultCompareOpt(mode, idx) {
+      const lbl = 'Opção ' + String.fromCharCode(65 + idx);
+      if (mode === 'rolls') return { brand: lbl, price: '', rolls: idx === 0 ? 16 : 12, meters: idx === 0 ? 20 : 30 };
+      if (mode === 'yield') return { brand: lbl, price: '', yval: idx === 0 ? 22 : 20, yunit: 'lavagens' };
+      return { brand: lbl, price: '', count: 1, size: '', punit: 'g' };
+    }
+
+    function openCompareModal(fromItem = false) {
+      state.compareFromItem = Boolean(fromItem);
+      if (!state.compareOpts || state.compareOpts.length < 2) {
+        state.compareOpts = [defaultCompareOpt(state.compareMode, 0), defaultCompareOpt(state.compareMode, 1)];
+      }
+      setCompareMode(state.compareMode);
+      document.getElementById('compare-modal').classList.add('open');
+    }
+
+    function setCompareMode(mode) {
+      if (state.compareMode !== mode) {
+        state.compareMode = mode;
+        state.compareOpts = [defaultCompareOpt(mode, 0), defaultCompareOpt(mode, 1)];
+      }
+      ['rolls', 'yield', 'pack'].forEach(m => {
+        const btn = document.getElementById('cmp-tab-' + m);
+        if (btn) btn.className = (m === mode ? 'primary' : '');
+      });
+      renderCompareModal();
+    }
+
+    function addCompareOption() {
+      if (state.compareOpts.length >= 5) { toast('Máximo de 5 opções.'); return; }
+      state.compareOpts.push(defaultCompareOpt(state.compareMode, state.compareOpts.length));
+      renderCompareModal();
+    }
+
+    function removeCompareOption(idx) {
+      if (state.compareOpts.length <= 2) return;
+      state.compareOpts.splice(idx, 1);
+      renderCompareModal();
+    }
+
+    function resetCompareOptions() {
+      state.compareOpts = [defaultCompareOpt(state.compareMode, 0), defaultCompareOpt(state.compareMode, 1)];
+      renderCompareModal();
+    }
+
+    function calcCompareMetric(o, mode) {
+      const price = parseFloat(o.price) || 0;
+      if (price <= 0) return null;
+      if (mode === 'rolls') {
+        const rolls = parseFloat(o.rolls) || 0;
+        const meters = parseFloat(o.meters) || 0;
+        const totalM = rolls * meters;
+        if (rolls <= 0 || meters <= 0) return null;
+        const perRoll = price / rolls;
+        const perMeter = price / totalM;
+        return {
+          metric: perMeter,
+          summary: `${rolls}×${meters}m = ${totalM}m · ${fmtBRL(perRoll)}/rolo · <strong>${fmtBRL(perMeter).replace('R$ ', 'R$ ')}/m</strong> (${fmtBRL(perMeter * 100)}/100m)`,
+          note: `${o.brand ? o.brand + ' · ' : ''}${rolls} rolos × ${meters}m = ${totalM}m (R$ ${(perMeter).toFixed(3).replace('.', ',')}/m)`
+        };
+      }
+      if (mode === 'yield') {
+        const yv = parseFloat(o.yval) || 0;
+        const yu = o.yunit || 'lavagens';
+        if (yv <= 0) return null;
+        let normVal = yv, normUnit = yu;
+        if (yu === 'mL') { normVal = yv / 1000.0; normUnit = 'L'; }
+        const metric = price / normVal;
+        return {
+          metric,
+          summary: `Rende ${yv} ${esc(yu)} · <strong>${fmtBRL(metric)}/${esc(normUnit)}</strong>`,
+          note: `${o.brand ? o.brand + ' · ' : ''}Rende ${yv} ${yu} (${fmtBRL(metric)}/${normUnit})`
+        };
+      }
+      // pack
+      const cnt = parseFloat(o.count) || 1;
+      const sz = parseFloat(o.size) || 0;
+      const pu = o.punit || 'g';
+      if (cnt <= 0 || sz <= 0) return null;
+      const total = cnt * sz;
+      let normQty = total, normUnit = pu;
+      if (pu === 'g') { normQty = total / 1000.0; normUnit = 'kg'; }
+      else if (pu === 'ml') { normQty = total / 1000.0; normUnit = 'L'; }
+      else if (pu === 'cm') { normQty = total / 100.0; normUnit = 'm'; }
+      else if (pu === 'folhas') { normQty = total / 100.0; normUnit = '100 fls'; }
+      const metric = price / normQty;
+      return {
+        metric,
+        summary: `${cnt}×${sz}${esc(pu)} = ${total}${esc(pu)} · <strong>${fmtBRL(metric)}/${esc(normUnit)}</strong>`,
+        note: `${o.brand ? o.brand + ' · ' : ''}${cnt}×${sz}${pu} (${fmtBRL(metric)}/${normUnit})`
+      };
+    }
+
+    function onCompareField(idx, field, val) {
+      if (!state.compareOpts[idx]) return;
+      state.compareOpts[idx][field] = val;
+      updateCompareResultsOnly();
+    }
+
+    function updateCompareResultsOnly() {
+      const mode = state.compareMode;
+      const metrics = state.compareOpts.map(o => calcCompareMetric(o, mode));
+      let bestVal = Infinity, validCnt = 0;
+      metrics.forEach(m => { if (m && m.metric > 0) { validCnt++; if (m.metric < bestVal) bestVal = m.metric; } });
+      state.compareOpts.forEach((o, i) => {
+        const card = document.getElementById('cmp-card-' + i);
+        const resEl = document.getElementById('cmp-res-' + i);
+        if (!card || !resEl) return;
+        const m = metrics[i];
+        const isWinner = validCnt >= 2 && m && Math.abs(m.metric - bestVal) < 1e-6;
+        card.classList.toggle('winner', isWinner);
+        if (!m) {
+          resEl.innerHTML = `<span style="color:var(--muted)">Preencha preço e medidas para comparar.</span>`;
+          return;
+        }
+        let badge = '';
+        if (validCnt >= 2) {
+          if (isWinner) badge = `<span class="pill green">🏆 MAIS VANTAJOSO</span>`;
+          else {
+            const pct = ((m.metric - bestVal) / bestVal) * 100;
+            badge = `<span class="pill red">+${pct.toFixed(1)}% mais caro</span>`;
+          }
+        }
+        const useBtn = state.compareFromItem ? `<button class="sm primary" type="button" onclick="useCompareOption(${i})">✅ Usar esta opção</button>` : '';
+        resEl.innerHTML = `<div>${m.summary}</div><div class="row" style="gap:6px">${badge}${useBtn}</div>`;
+      });
+    }
+
+    function useCompareOption(idx) {
+      const o = state.compareOpts[idx];
+      if (!o) return;
+      const m = calcCompareMetric(o, state.compareMode);
+      const price = parseFloat(o.price) || 0;
+      if (price > 0) {
+        setPriceMode('unit');
+        document.getElementById('pm-price').value = price.toFixed(2);
+      }
+      if (m && m.note) {
+        document.getElementById('pm-note').value = m.note;
+      }
+      updatePricePreview();
+      closeModal('compare-modal');
+      toast('Opção aplicada ao item!');
+    }
+
+    function renderCompareModal() {
+      const mode = state.compareMode;
+      const el = document.getElementById('cmp-list');
+      el.innerHTML = state.compareOpts.map((o, i) => {
+        let fields = '';
+        if (mode === 'rolls') {
+          fields = `
+            <div class="row" style="gap:6px;margin-top:6px">
+              <input type="number" step="0.01" min="0" inputmode="decimal" placeholder="Preço R$" value="${esc(o.price)}" style="flex:1;min-width:90px" oninput="onCompareField(${i},'price',this.value)">
+              <input type="number" step="1" min="1" placeholder="Rolos" value="${esc(o.rolls)}" style="width:74px" oninput="onCompareField(${i},'rolls',this.value)">
+              <input type="number" step="any" min="1" placeholder="Metros" value="${esc(o.meters)}" style="width:82px" oninput="onCompareField(${i},'meters',this.value)">
+            </div>`;
+        } else if (mode === 'yield') {
+          fields = `
+            <div class="row" style="gap:6px;margin-top:6px">
+              <input type="number" step="0.01" min="0" inputmode="decimal" placeholder="Preço R$" value="${esc(o.price)}" style="flex:1;min-width:90px" oninput="onCompareField(${i},'price',this.value)">
+              <input type="number" step="any" min="0.1" placeholder="Rendimento" value="${esc(o.yval)}" style="width:94px" oninput="onCompareField(${i},'yval',this.value)">
+              <select style="width:104px" onchange="onCompareField(${i},'yunit',this.value)">
+                ${['lavagens','L diluído','doses','mL'].map(u => `<option value="${u}" ${o.yunit===u?'selected':''}>${u}</option>`).join('')}
+              </select>
+            </div>`;
+        } else {
+          fields = `
+            <div class="row" style="gap:6px;margin-top:6px">
+              <input type="number" step="0.01" min="0" inputmode="decimal" placeholder="Preço R$" value="${esc(o.price)}" style="flex:1;min-width:86px" oninput="onCompareField(${i},'price',this.value)">
+              <input type="number" step="1" min="1" placeholder="Qtd" value="${esc(o.count)}" style="width:62px" title="Qtd no pacote" oninput="onCompareField(${i},'count',this.value)">
+              <input type="number" step="any" min="0.01" placeholder="Tam." value="${esc(o.size)}" style="width:76px" title="Tamanho de cada" oninput="onCompareField(${i},'size',this.value)">
+              <select style="width:78px" onchange="onCompareField(${i},'punit',this.value)">
+                ${['g','kg','ml','L','m','cm','un','folhas'].map(u => `<option value="${u}" ${o.punit===u?'selected':''}>${u}</option>`).join('')}
+              </select>
+            </div>`;
+        }
+        return `
+          <div class="cmp-card" id="cmp-card-${i}">
+            <div class="row" style="justify-content:space-between;gap:6px">
+              <input placeholder="Marca / descrição" value="${esc(o.brand)}" style="flex:1;padding:6px 9px;font-size:.86rem;font-weight:600" oninput="onCompareField(${i},'brand',this.value)">
+              ${state.compareOpts.length > 2 ? `<button class="sm danger" type="button" onclick="removeCompareOption(${i})">✕</button>` : ''}
+            </div>
+            ${fields}
+            <div class="cmp-result" id="cmp-res-${i}"></div>
+          </div>`;
+      }).join('');
+      updateCompareResultsOnly();
+    }
+
+    // --- Leitor QR Code NFC-e ---
+    function openNFCeModal(targetTripId = '', targetTripObj = null) {
+      state.nfceReview = null;
+      state.nfceTargetTripId = targetTripId || '';
+      state.nfceApplyMode = targetTripId ? 'validate_trip' : 'cart';
+      document.getElementById('nfce-step-scan').classList.remove('hidden');
+      document.getElementById('nfce-step-review').classList.add('hidden');
+      document.getElementById('nfce-scan-status').textContent = '';
+
+      const geminiOn = Boolean(state.me?.gemini_enabled);
+      const gBadge = document.getElementById('nfce-gemini-badge');
+      const aiBtn = document.getElementById('nfce-ai-photo-btn');
+      if (gBadge) gBadge.classList.toggle('hidden', !geminiOn);
+      if (aiBtn) aiBtn.classList.toggle('hidden', !geminiOn);
+
+      const tBanner = document.getElementById('nfce-target-banner');
+      if (tBanner) {
+        if (targetTripId && targetTripObj) {
+          tBanner.classList.remove('hidden');
+          tBanner.innerHTML = `🧾 Validando compra já feita: <strong>${esc(targetTripObj.store_name || '')}</strong> · ${esc((targetTripObj.purchased_at || '').slice(0, 10))} · <strong>${fmtBRL(targetTripObj.total_spent || 0)}</strong>`;
+        } else {
+          tBanner.classList.add('hidden');
+          tBanner.innerHTML = '';
+        }
+      }
+      document.getElementById('nfce-modal').classList.add('open');
+    }
+
+    function closeNFCeModal() {
+      stopQRScanner();
+      closeModal('nfce-modal');
+    }
+
+    function backToNFCeScan() {
+      document.getElementById('nfce-step-scan').classList.remove('hidden');
+      document.getElementById('nfce-step-review').classList.add('hidden');
+    }
+
+    async function startQRScanner() {
+      stopQRScanner();
+      const statusEl = document.getElementById('nfce-scan-status');
+      const video = document.getElementById('qr-video');
+      const ph = document.getElementById('qr-placeholder');
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        statusEl.textContent = 'Câmera indisponível neste navegador. Use "Ler QR de Foto/Galeria" ou cole o link.';
+        return;
+      }
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
+        state.qrStream = stream;
+        state.qrActive = true;
+        video.srcObject = stream;
+        video.classList.remove('hidden');
+        ph.classList.add('hidden');
+        document.getElementById('qr-start-btn').classList.add('hidden');
+        document.getElementById('qr-stop-btn').classList.remove('hidden');
+        statusEl.textContent = 'Procurando QR Code da nota...';
+        await video.play();
+        const detector = ('BarcodeDetector' in window) ? new BarcodeDetector({ formats: ['qr_code'] }) : null;
+        const canvas = document.getElementById('qr-canvas');
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+
+        const tick = async () => {
+          if (!state.qrActive) return;
+          if (video.readyState >= 2) {
+            let decoded = '';
+            if (detector) {
+              try {
+                const codes = await detector.detect(video);
+                if (codes && codes.length) decoded = codes[0].rawValue || '';
+              } catch {}
+            }
+            if (!decoded && window.jsQR && video.videoWidth > 0) {
+              canvas.width = video.videoWidth;
+              canvas.height = video.videoHeight;
+              ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+              const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+              const res = window.jsQR(imgData.data, imgData.width, imgData.height);
+              if (res && res.data) decoded = res.data;
+            }
+            if (decoded) {
+              stopQRScanner();
+              document.getElementById('nfce-url-input').value = decoded;
+              statusEl.textContent = 'QR Code lido! Consultando nota na SEFAZ...';
+              await parseNFCeFromURL(decoded);
+              return;
+            }
+          }
+          state.qrRaf = requestAnimationFrame(tick);
+        };
+        state.qrRaf = requestAnimationFrame(tick);
+      } catch (e) {
+        statusEl.textContent = 'Permissão de câmera negada ou erro: ' + (e.message || e);
+        stopQRScanner();
+      }
+    }
+
+    function stopQRScanner() {
+      state.qrActive = false;
+      if (state.qrRaf) { cancelAnimationFrame(state.qrRaf); state.qrRaf = null; }
+      if (state.qrStream) {
+        state.qrStream.getTracks().forEach(t => { try { t.stop(); } catch {} });
+        state.qrStream = null;
+      }
+      const video = document.getElementById('qr-video');
+      const ph = document.getElementById('qr-placeholder');
+      if (video) { video.srcObject = null; video.classList.add('hidden'); }
+      if (ph) ph.classList.remove('hidden');
+      const startBtn = document.getElementById('qr-start-btn');
+      const stopBtn = document.getElementById('qr-stop-btn');
+      if (startBtn) startBtn.classList.remove('hidden');
+      if (stopBtn) stopBtn.classList.add('hidden');
+    }
+
+    async function handleQRFile(ev) {
+      const file = ev.target.files && ev.target.files[0];
+      ev.target.value = '';
+      if (!file) return;
+      const statusEl = document.getElementById('nfce-scan-status');
+      statusEl.textContent = 'Lendo QR Code da imagem...';
+      try {
+        const imgURL = URL.createObjectURL(file);
+        const img = new Image();
+        await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = imgURL; });
+        let decoded = '';
+        if ('BarcodeDetector' in window) {
+          try {
+            const det = new BarcodeDetector({ formats: ['qr_code'] });
+            const codes = await det.detect(img);
+            if (codes && codes.length) decoded = codes[0].rawValue || '';
+          } catch {}
+        }
+        if (!decoded && window.jsQR) {
+          const maxDim = 1400;
+          const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+          const canvas = document.getElementById('qr-canvas');
+          canvas.width = Math.max(1, Math.round(img.width * scale));
+          canvas.height = Math.max(1, Math.round(img.height * scale));
+          const ctx = canvas.getContext('2d', { willReadFrequently: true });
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          const data = ctx.getImageData(0, 0, canvas.width, canvas.height);
+          const hit = window.jsQR(data.data, data.width, data.height);
+          if (hit && hit.data) decoded = hit.data;
+        }
+        URL.revokeObjectURL(imgURL);
+        if (!decoded) {
+          if (state.me?.gemini_enabled) {
+            statusEl.textContent = 'QR não encontrado na foto — tentando ler os itens com IA Gemini...';
+            await parseNFCeImageFile(file);
+            return;
+          }
+          statusEl.textContent = 'Não foi possível encontrar um QR Code nítido na foto. Tente aproximar mais ou colar o link.';
+          return;
+        }
+        document.getElementById('nfce-url-input').value = decoded;
+        await parseNFCeFromURL(decoded);
+      } catch (e) {
+        statusEl.textContent = 'Erro ao ler imagem: ' + (e.message || e);
+      }
+    }
+
+    async function handleNFCeAIPhoto(ev) {
+      const file = ev.target.files && ev.target.files[0];
+      ev.target.value = '';
+      if (!file) return;
+      await parseNFCeImageFile(file);
+    }
+
+    async function parseNFCeImageFile(file) {
+      const statusEl = document.getElementById('nfce-scan-status');
+      statusEl.textContent = 'Enviando foto da nota para a IA Gemini...';
+      try {
+        const imgURL = URL.createObjectURL(file);
+        const img = new Image();
+        await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = imgURL; });
+        const maxDim = 1400;
+        const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+        const canvas = document.getElementById('qr-canvas');
+        canvas.width = Math.max(1, Math.round(img.width * scale));
+        canvas.height = Math.max(1, Math.round(img.height * scale));
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        URL.revokeObjectURL(imgURL);
+        const dataUrl = canvas.toDataURL('image/jpeg', 0.82);
+        const payload = { image_base64: dataUrl, image_mime: 'image/jpeg' };
+        if (state.nfceTargetTripId) payload.target_trip_id = state.nfceTargetTripId;
+        const data = await api('nfce/parse', { method: 'POST', body: JSON.stringify(payload) });
+        statusEl.textContent = '';
+        showNFCeReview(data);
+      } catch (e) {
+        statusEl.textContent = 'Erro ao ler foto com IA: ' + (e.message || e);
+      }
+    }
+
+    async function parseNFCeFromURL(overrideUrl) {
+      const urlVal = (overrideUrl || document.getElementById('nfce-url-input').value || '').trim();
+      if (!urlVal) return;
+      const statusEl = document.getElementById('nfce-scan-status');
+      statusEl.textContent = 'Consultando SEFAZ e associando itens...';
+      try {
+        const payload = { url: urlVal };
+        if (state.nfceTargetTripId) payload.target_trip_id = state.nfceTargetTripId;
+        const res = await fetch(API_BASE + 'api/v1/nfce/parse', {
+          method: 'POST',
+          headers: Object.assign({'Content-Type': 'application/json'}, localStorage.getItem('smartcart_token') ? {'Authorization': 'Bearer ' + localStorage.getItem('smartcart_token')} : {}),
+          credentials: 'same-origin',
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          if (data.captcha_required) {
+            document.getElementById('nfce-paste-details').open = true;
+            statusEl.innerHTML = `${esc(data.error)} <a href="${esc(urlVal)}" target="_blank" rel="noopener" style="color:var(--blue)">Abrir link ↗</a>`;
+            return;
+          }
+          throw new Error(data.error || ('Erro HTTP ' + res.status));
+        }
+        statusEl.textContent = '';
+        showNFCeReview(data);
+      } catch (e) {
+        statusEl.textContent = e.message || 'Erro ao consultar nota.';
+      }
+    }
+
+    async function parseNFCeFromText() {
+      const rawText = (document.getElementById('nfce-text-input').value || '').trim();
+      if (!rawText) return;
+      const statusEl = document.getElementById('nfce-scan-status');
+      statusEl.textContent = 'Interpretando texto da nota...';
+      try {
+        const payload = { raw_text: rawText };
+        if (state.nfceTargetTripId) payload.target_trip_id = state.nfceTargetTripId;
+        const data = await api('nfce/parse', { method: 'POST', body: JSON.stringify(payload) });
+        statusEl.textContent = '';
+        showNFCeReview(data);
+      } catch (e) {
+        statusEl.textContent = e.message;
+      }
+    }
+
+    function showNFCeReview(data) {
+      stopQRScanner();
+      const candidates = data.candidate_trips || [];
+      const initialTripId = state.nfceTargetTripId || data.suggested_trip_id || (candidates[0]?.id || '');
+      const initialMode = (data.suggested_mode === 'validate_trip' && candidates.length > 0) ? 'validate_trip' : 'cart';
+      state.nfceApplyMode = initialMode;
+
+      state.nfceReview = {
+        data,
+        selectedStoreVal: data.store?.id || '__new__',
+        selectedTripId: initialTripId,
+        items: (data.items || []).map(it => ({
+          include: true,
+          raw_desc: it.raw_desc,
+          raw_code: it.raw_code,
+          item_id: it.matched_item_id || '',
+          new_name: it.suggested_new_name || it.raw_desc,
+          category: it.suggested_category || '',
+          gemini_cleaned: Boolean(it.gemini_cleaned),
+          list_id: it.matched_list_id || '',
+          qty: it.qty,
+          unit: it.unit,
+          unit_price: it.unit_price,
+          total_price: it.total_price,
+          note: it.extracted_note || it.app_note || '',
+          save_alias: true,
+          orig_status: it.match_status,
+          status: it.match_status,
+          method: it.match_method,
+          app_qty: it.app_qty,
+          app_total: it.app_total_price
+        })),
+        uncheckIds: (data.missing_from_nfce || []).map(m => m.list_id),
+        removeTripHistIds: []
+      };
+
+      renderNFCeReview();
+      document.getElementById('nfce-step-scan').classList.add('hidden');
+      document.getElementById('nfce-step-review').classList.remove('hidden');
+    }
+
+    function setNFCeApplyMode(mode) {
+      if (!state.nfceReview) return;
+      state.nfceApplyMode = mode === 'validate_trip' ? 'validate_trip' : 'cart';
+      state.nfceReview.removeTripHistIds = [];
+      renderNFCeReview();
+    }
+
+    function onNFCeTripSelect(tripId) {
+      if (!state.nfceReview) return;
+      state.nfceReview.selectedTripId = tripId;
+      state.nfceReview.removeTripHistIds = [];
+      renderNFCeReview();
+    }
+
+    function renderNFCeReview() {
+      const rv = state.nfceReview;
+      if (!rv) return;
+      const data = rv.data;
+      const candidates = data.candidate_trips || [];
+      const isTripMode = state.nfceApplyMode === 'validate_trip' && candidates.length > 0;
+      const activeTrip = isTripMode ? (candidates.find(c => c.id === rv.selectedTripId) || candidates[0]) : null;
+      if (activeTrip) rv.selectedTripId = activeTrip.id;
+
+      // Preserve any store dropdown edit
+      const existingStoreSel = document.getElementById('nfce-store-select');
+      if (existingStoreSel) rv.selectedStoreVal = existingStoreSel.value;
+
+      // Mode selector box ("Compra já feita vs Nova compra")
+      const modeBox = document.getElementById('nfce-mode-box');
+      if (candidates.length > 0) {
+        modeBox.classList.remove('hidden');
+        const sugHint = (data.suggested_mode === 'validate_trip' && data.suggested_trip_id)
+          ? `<div style="font-size:.76rem;color:#7dd3fc;margin-top:4px">💡 Esta nota parece ser da compra selecionada abaixo (${Math.round((candidates.find(c => c.id === data.suggested_trip_id)?.score || 0) * 100)}% parecida).</div>`
+          : '';
+        const tripOptions = candidates.map(c => {
+          const pct = Math.round((c.score || 0) * 100);
+          const tag = c.already_validated ? ' [já validada]' : '';
+          return `<option value="${esc(c.id)}" ${activeTrip && activeTrip.id === c.id ? 'selected' : ''}>${esc(c.store_name)} · ${esc((c.purchased_at || '').slice(0, 10))} · ${fmtBRL(c.total_spent)} (${c.items_count} itens · ${pct}% match)${tag}</option>`;
+        }).join('');
+        modeBox.innerHTML = `
+          <div style="font-weight:700;font-size:.86rem">🤔 Esta nota é de uma compra já feita ou é uma nova compra?</div>
+          ${sugHint}
+          <div class="nfce-mode-toggle">
+            <button type="button" class="${isTripMode ? 'primary' : ''}" onclick="setNFCeApplyMode('validate_trip')">🧾 Validar compra já feita</button>
+            <button type="button" class="${!isTripMode ? 'blue' : ''}" onclick="setNFCeApplyMode('cart')">🆕 Nova compra / Carrinho</button>
+          </div>
+          ${isTripMode ? `<select id="nfce-trip-select" style="width:100%;margin-top:8px;font-size:.82rem" onchange="onNFCeTripSelect(this.value)">${tripOptions}</select>` : ''}`;
+      } else {
+        modeBox.classList.add('hidden');
+        modeBox.innerHTML = '';
+      }
+
+      // Compute comparison against activeTrip (client-side) or active_list (server response)
+      const nfceTotal = Number(data.totals?.nfce_total || 0);
+      let refTotal = Number(data.totals?.app_total || 0);
+      let missingTripItems = [];
+      let itemViews = rv.items;
+
+      if (isTripMode && activeTrip) {
+        refTotal = Number(activeTrip.total_spent || 0);
+        const tripItems = activeTrip.items || [];
+        const usedHist = new Set();
+        itemViews = rv.items.map(it => {
+          let hit = null;
+          if (it.item_id) {
+            hit = tripItems.find(ti => ti.item_id === it.item_id && !usedHist.has(ti.history_id));
+          }
+          if (!hit) {
+            return Object.assign({}, it, { cmp_status: 'new_in_nfce', cmp_qty: 0, cmp_total: 0 });
+          }
+          usedHist.add(hit.history_id);
+          const totDiff = Math.abs(Number(it.total_price || 0) - Number(hit.total_price || 0));
+          const qtyDiff = Math.abs(Number(it.qty || 0) - Number(hit.qty || 0));
+          const st = (totDiff <= 0.05 && qtyDiff <= 0.01) ? 'ok' : 'diff';
+          return Object.assign({}, it, { cmp_status: st, cmp_qty: hit.qty, cmp_total: hit.total_price });
+        });
+        missingTripItems = tripItems.filter(ti => !usedHist.has(ti.history_id));
+        if (rv.removeTripHistIds.length === 0 && !rv._tripInitSet) {
+          rv.removeTripHistIds = missingTripItems.map(m => m.history_id);
+          rv._tripInitSet = true;
+        }
+      } else {
+        itemViews = rv.items.map(it => Object.assign({}, it, { cmp_status: it.orig_status, cmp_qty: it.app_qty, cmp_total: it.app_total }));
+      }
+
+      const st = data.store || {};
+      const stores = state.dash?.stores || [];
+      const storeOptions = [
+        `<option value="__new__" ${rv.selectedStoreVal === '__new__' ? 'selected' : ''}>+ Criar mercado "${esc(st.suggested_name || 'Mercado')}"</option>`,
+        ...stores.map(s => `<option value="${esc(s.id)}" ${rv.selectedStoreVal === s.id ? 'selected' : ''}>${esc(s.name)}</option>`)
+      ].join('');
+      const diff = nfceTotal - refTotal;
+      const diffClr = Math.abs(diff) <= 0.05 ? 'var(--green)' : 'var(--amber)';
+
+      document.getElementById('nfce-review-header').innerHTML = `
+        <div class="row" style="justify-content:space-between;margin-bottom:6px">
+          <div style="flex:1;min-width:180px">
+            <div style="font-size:.74rem;color:var(--muted)">Mercado na nota ${st.matched_by==='cnpj'?'(CNPJ confirmado)':(st.matched_by==='name'?'(Nome associado)':'(Novo)')}</div>
+            <select id="nfce-store-select" style="width:100%;margin-top:3px;font-size:.86rem" onchange="state.nfceReview.selectedStoreVal=this.value">${storeOptions}</select>
+          </div>
+          <div style="text-align:right;font-size:.78rem;color:var(--muted)">
+            ${esc((data.issued_at || '').slice(0,16).replace('T',' ') || 'Data hoje')}<br>
+            ${data.gemini_used ? '<span class="pill blue" style="margin-right:4px">✨ IA</span>' : ''}
+            ${data.already_imported ? '<span class="pill amber">⚠️ Já importada</span>' : ''}
+          </div>
+        </div>
+        <div class="grid-4" style="grid-template-columns:repeat(3,1fr);gap:6px;margin-top:6px">
+          <div class="stat-box" style="padding:7px"><div class="lbl">Total Nota</div><div class="val" style="font-size:.92rem">${fmtBRL(nfceTotal)}</div></div>
+          <div class="stat-box" style="padding:7px"><div class="lbl">${isTripMode ? 'Total Compra' : 'Total App'}</div><div class="val" style="font-size:.92rem">${fmtBRL(refTotal)}</div></div>
+          <div class="stat-box" style="padding:7px"><div class="lbl">Diferença</div><div class="val" style="font-size:.92rem;color:${diffClr}">${diff > 0 ? '+' : ''}${fmtBRL(diff)}</div></div>
+        </div>`;
+
+      // Missing items box
+      const missBox = document.getElementById('nfce-missing-box');
+      if (isTripMode) {
+        missBox.classList.toggle('hidden', missingTripItems.length === 0);
+        if (missingTripItems.length) {
+          const rmSet = new Set(rv.removeTripHistIds);
+          missBox.innerHTML = `<div style="font-weight:700;font-size:.84rem;margin-bottom:6px">❌ Registrados na compra, mas NÃO estão na nota</div>` +
+            missingTripItems.map(m => `
+              <label style="display:flex;align-items:center;gap:8px;font-size:.82rem;margin-bottom:4px">
+                <input type="checkbox" ${rmSet.has(m.history_id) ? 'checked' : ''} onchange="toggleNFCeRemoveTripItem('${esc(m.history_id)}', this.checked)" style="width:16px;height:16px">
+                <span>${esc(m.name)} (${m.qty} ${esc(m.unit)} · ${fmtBRL(m.total_price)}) — remover da compra</span>
+              </label>`).join('');
+        }
+      } else {
+        const missing = data.missing_from_nfce || [];
+        missBox.classList.toggle('hidden', missing.length === 0);
+        if (missing.length) {
+          const ucSet = new Set(rv.uncheckIds);
+          missBox.innerHTML = `<div style="font-weight:700;font-size:.84rem;margin-bottom:6px">❌ Marcados no App, mas NÃO estão na nota</div>` +
+            missing.map(m => `
+              <label style="display:flex;align-items:center;gap:8px;font-size:.82rem;margin-bottom:4px">
+                <input type="checkbox" ${ucSet.has(m.list_id) ? 'checked' : ''} onchange="toggleNFCeUncheck('${esc(m.list_id)}', this.checked)" style="width:16px;height:16px">
+                <span>${esc(m.name)} (${m.qty} ${esc(m.unit)} · ${fmtBRL(m.total_price)}) — desmarcar</span>
+              </label>`).join('');
+        }
+      }
+
+      const cat = state.dash?.catalog || [];
+      const statusBadges = {
+        ok: '<span class="pill green">✅ Bateu</span>',
+        diff: '<span class="pill amber">⚠️ Divergência</span>',
+        on_list_unchecked: '<span class="pill blue">📋 Na lista s/ check</span>',
+        new_in_nfce: isTripMode ? '<span class="pill">✨ Novo na nota</span>' : '<span class="pill">✨ Novo</span>'
+      };
+      document.getElementById('nfce-review-items').innerHTML = itemViews.map((it, i) => {
+        const opts = `<option value="">✨ Criar novo item</option>` +
+          cat.map(c => `<option value="${esc(c.id)}" ${it.item_id === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('');
+        const diffSub = it.cmp_status === 'diff'
+          ? `<div style="font-size:.73rem;color:var(--amber)">${isTripMode ? 'Compra' : 'App'}: ${it.cmp_qty} ${esc(it.unit)} (${fmtBRL(it.cmp_total)}) → Nota: ${it.qty} ${esc(it.unit)} (${fmtBRL(it.total_price)})</div>`
+          : '';
+        const aiTag = (it.method === 'gemini' || it.gemini_cleaned) ? '<span class="pill blue" style="padding:1px 6px;font-size:.66rem">✨ IA</span>' : '';
+        return `
+          <div class="nfce-row status-${esc(it.cmp_status)}">
+            <div class="row" style="justify-content:space-between;gap:6px">
+              <label style="display:flex;align-items:center;gap:6px;flex:1;min-width:160px;font-size:.8rem">
+                <input type="checkbox" ${it.include ? 'checked' : ''} onchange="state.nfceReview.items[${i}].include=this.checked" style="width:16px;height:16px">
+                <strong style="word-break:break-word">${esc(it.raw_desc)}</strong>
+                ${aiTag}
+              </label>
+              <div style="text-align:right">
+                ${statusBadges[it.cmp_status] || ''}
+                <div style="font-size:.82rem;font-weight:700">${it.qty} ${esc(it.unit)} × ${fmtBRL(it.unit_price)} = ${fmtBRL(it.total_price)}</div>
+              </div>
+            </div>
+            ${diffSub}
+            <div class="row" style="margin-top:6px;gap:6px">
+              <select style="flex:1;min-width:130px;padding:6px 8px;font-size:.78rem" onchange="onNFCeItemTarget(${i}, this.value)">${opts}</select>
+              <input id="nfce-newname-${i}" class="${it.item_id ? 'hidden' : ''}" value="${esc(it.new_name)}" placeholder="Nome no app" style="flex:1;min-width:120px;padding:6px 8px;font-size:.78rem" oninput="state.nfceReview.items[${i}].new_name=this.value">
+              <input value="${esc(it.note)}" placeholder="Detalhes (opc.)" style="flex:1;min-width:120px;padding:6px 8px;font-size:.78rem" oninput="state.nfceReview.items[${i}].note=this.value">
+            </div>
+          </div>`;
+      }).join('');
+
+      document.getElementById('nfce-actions-cart').classList.toggle('hidden', isTripMode);
+      document.getElementById('nfce-actions-trip').classList.toggle('hidden', !isTripMode);
+    }
+
+    function onNFCeItemTarget(idx, itemId) {
+      if (!state.nfceReview || !state.nfceReview.items[idx]) return;
+      state.nfceReview.items[idx].item_id = itemId;
+      const nn = document.getElementById('nfce-newname-' + idx);
+      if (nn) nn.classList.toggle('hidden', Boolean(itemId));
+      if (state.nfceApplyMode === 'validate_trip') renderNFCeReview();
+    }
+
+    function toggleNFCeUncheck(listId, checked) {
+      if (!state.nfceReview) return;
+      const set = new Set(state.nfceReview.uncheckIds);
+      if (checked) set.add(listId);
+      else set.delete(listId);
+      state.nfceReview.uncheckIds = Array.from(set);
+    }
+
+    function toggleNFCeRemoveTripItem(histId, checked) {
+      if (!state.nfceReview) return;
+      const set = new Set(state.nfceReview.removeTripHistIds);
+      if (checked) set.add(histId);
+      else set.delete(histId);
+      state.nfceReview.removeTripHistIds = Array.from(set);
+    }
+
+    async function applyNFCe(mode) {
+      if (!state.nfceReview) return;
+      const rv = state.nfceReview;
+      const d = rv.data;
+      const selEl = document.getElementById('nfce-store-select');
+      const selVal = selEl ? selEl.value : rv.selectedStoreVal;
+      const storeId = (selVal && selVal !== '__new__') ? selVal : '';
+      const storeName = storeId ? '' : (d.store?.suggested_name || 'Mercado');
+
+      let keepTripHistIds = [];
+      let targetTripId = '';
+      if (mode === 'validate_trip') {
+        targetTripId = rv.selectedTripId || '';
+        const activeTrip = (d.candidate_trips || []).find(c => c.id === targetTripId);
+        if (activeTrip) {
+          const rmSet = new Set(rv.removeTripHistIds || []);
+          const matchedHist = new Set();
+          rv.items.forEach(it => {
+            if (it.include && it.item_id) {
+              const hit = (activeTrip.items || []).find(ti => ti.item_id === it.item_id && !matchedHist.has(ti.history_id));
+              if (hit) matchedHist.add(hit.history_id);
+            }
+          });
+          keepTripHistIds = (activeTrip.items || [])
+            .filter(ti => !matchedHist.has(ti.history_id) && !rmSet.has(ti.history_id))
+            .map(ti => ti.history_id);
+        }
+      }
+
+      const body = {
+        mode,
+        target_trip_id: targetTripId,
+        keep_trip_history_ids: keepTripHistIds,
+        access_key: d.access_key || '',
+        issued_at: d.issued_at || '',
+        total_brl: d.totals?.nfce_total || 0,
+        store_id: storeId,
+        store_name: storeName,
+        store_cnpj: d.store?.cnpj || '',
+        store_legal_name: d.store?.legal_name || '',
+        uncheck_list_ids: rv.uncheckIds || [],
+        items: rv.items.map(it => ({
+          action: it.include ? 'apply' : 'skip',
+          raw_desc: it.raw_desc,
+          raw_code: it.raw_code,
+          item_id: it.item_id,
+          new_name: it.new_name,
+          category: it.category || '',
+          list_id: it.list_id,
+          qty: it.qty,
+          unit: it.unit,
+          unit_price: it.unit_price,
+          total_price: it.total_price,
+          note: it.note,
+          save_alias: true
+        }))
+      };
+      try {
+        const res = await api('nfce/apply', { method: 'POST', body: JSON.stringify(body) });
+        closeNFCeModal();
+        if (mode === 'validate_trip') {
+          toast(`Compra validada com a nota (${res.store_name} · ${fmtBRL(res.total_spent)})!`);
+        } else if (mode === 'finish_trip') {
+          toast(`Nota importada e compra finalizada (${res.store_name} · ${fmtBRL(res.total_spent)})!`);
+        } else {
+          toast(`Carrinho atualizado com ${res.applied_count} itens da nota!`);
+        }
+        await refreshAll();
+      } catch (e) {
+        toast(e.message);
+      }
+    }
+    async function copyTextHelper(text, btnId, okLabel, toastPrefix) {
+      const val = (text || '').trim();
+      if (!val || val === '—') {
+        toast('Valor indisponível para copiar.');
+        return;
+      }
+      let copied = false;
+      if (navigator.clipboard && window.isSecureContext) {
+        try {
+          await navigator.clipboard.writeText(val);
+          copied = true;
+        } catch {}
+      }
+      if (!copied) {
+        try {
+          const ta = document.createElement('textarea');
+          ta.value = val;
+          ta.setAttribute('readonly', '');
+          ta.style.position = 'fixed';
+          ta.style.top = '-9999px';
+          ta.style.left = '-9999px';
+          document.body.appendChild(ta);
+          ta.focus();
+          ta.select();
+          ta.setSelectionRange(0, 99999);
+          copied = document.execCommand('copy');
+          document.body.removeChild(ta);
+        } catch {}
+      }
+      if (!copied) {
+        window.prompt('Copie manualmente:', val);
+        return;
+      }
+      toast(`${toastPrefix}: ${val}`);
+      const btn = document.getElementById(btnId);
+      if (btn) {
+        const old = btn.textContent;
+        btn.textContent = okLabel;
+        setTimeout(() => { btn.textContent = old; }, 1800);
+      }
+    }
+
+    async function copyInvite() {
+      const code = (state.me?.invite_code || document.getElementById('fam-invite').textContent || '').trim();
+      await copyTextHelper(code, 'copy-inv-btn', '✅ Copiado!', '📋 Código copiado');
+    }
+
+    async function copyPublicURL() {
+      const url = (state.me?.public_https_url || document.getElementById('fam-public-url').textContent || '').trim();
+      await copyTextHelper(url, 'copy-url-btn', '✅ Link Copiado!', '🌐 Link copiado');
+    }
+
+    async function notifyHerbieLink() {
+      const btn = document.getElementById('notify-herbie-btn');
+      const old = btn ? btn.textContent : '';
+      if (btn) { btn.disabled = true; btn.textContent = 'Enviando...'; }
+      try {
+        const res = await api('tunnel/notify-herbie', {method: 'POST'});
+        toast(`Link enviado pelo Herbie (${res.channel || 'ok'})!`);
+      } catch (e) {
+        toast(e.message);
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = old; }
+      }
+    }
+    async function rotateInvite() {
+      const res = await api('households/invite/rotate', {method: 'POST'});
+      toast('Novo código: ' + res.invite_code);
+      await refreshAll();
+    }
+    async function decideMember(uid, decision) {
+      await api('households/members/decide', {method: 'POST', body: JSON.stringify({user_id: uid, decision})});
+      toast('Membro atualizado!');
+      await refreshAll();
+    }
+    async function joinHousehold() {
+      const code = document.getElementById('join-code-input').value.trim();
+      if (!code) return;
+      try {
+        const res = await api('households/join', {method: 'POST', body: JSON.stringify({invite_code: code})});
+        toast(res.message);
+        document.getElementById('join-code-input').value = '';
+        await refreshAll();
+      } catch (e) { toast(e.message); }
+    }
+    async function switchHouse(hid) {
+      await api('households/switch', {method: 'POST', body: JSON.stringify({household_id: hid})});
+      await boot();
+    }
+    function exportLGPD() {
+      window.open(API_BASE + 'api/v1/lgpd/export', '_blank');
+    }
+    async function deleteAccount() {
+      const conf = prompt('LGPD Art. 18, VI — Digite EXCLUIR para apagar definitivamente sua conta:');
+      if (!conf) return;
+      try {
+        const res = await api('lgpd/account', {method: 'DELETE', body: JSON.stringify({confirm: conf})});
+        localStorage.removeItem('smartcart_token');
+        toast(res.message);
+        await boot();
+      } catch (e) { toast(e.message); }
+    }
+
+    window.addEventListener('online', () => { updateNetworkUI(); flushQueue(); });
+    window.addEventListener('offline', updateNetworkUI);
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    }
+    boot();
+  </script>
+</body>
+</html>
