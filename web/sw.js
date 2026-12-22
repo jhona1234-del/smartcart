@@ -1,5 +1,5 @@
-const CACHE_NAME = 'smartcart-shell-v6';
-const ASSETS = ['./', './index.html', './manifest.webmanifest', './icon.svg', './jsqr.min.js'];
+const CACHE_NAME = 'smartcart-shell-v7';
+const ASSETS = ['./', './index.html', './manifest.webmanifest', './icon.svg', './apple-touch-icon.png', './icon-192.png', './icon-512.png', './jsqr.min.js'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(

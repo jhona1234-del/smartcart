@@ -2,11 +2,17 @@
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <meta name="theme-color" content="#0f172a">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="SmartCart">
+  <meta name="format-detection" content="telephone=no">
   <title>SmartCart · Lista &amp; Preços Inteligentes</title>
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" href="./icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png">
   <script src="./jsqr.min.js" defer></script>
   <style>
     :root {
@@ -32,7 +38,8 @@
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       background: var(--bg);
       color: var(--text);
-      padding-bottom: 84px;
+      padding-bottom: calc(88px + env(safe-area-inset-bottom, 0px));
+      overscroll-behavior-y: contain;
     }
     header {
       position: sticky;
@@ -41,7 +48,7 @@
       background: rgba(11, 18, 32, 0.94);
       backdrop-filter: blur(10px);
       border-bottom: 1px solid var(--border);
-      padding: 12px 16px;
+      padding: calc(12px + env(safe-area-inset-top, 0px)) calc(16px + env(safe-area-inset-right, 0px)) 12px calc(16px + env(safe-area-inset-left, 0px));
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -81,6 +88,7 @@
     .grid-4 { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
     @media (max-width: 640px) {
       .grid-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      input, select, textarea { font-size: 16px; }
     }
     .stat-box {
       background: var(--surface-2);
@@ -161,14 +169,14 @@
       border-top: 1px solid var(--border);
       display: grid;
       grid-template-columns: repeat(4, 1fr);
-      padding: 6px 4px;
+      padding: 6px 4px calc(6px + env(safe-area-inset-bottom, 0px));
     }
     nav.bottom-nav button {
       background: transparent;
       border: none;
       flex-direction: column;
       gap: 2px;
-      padding: 6px 4px;
+      padding: 6px 4px calc(6px + env(safe-area-inset-bottom, 0px));
       font-size: 0.72rem;
       color: var(--muted);
     }
@@ -200,7 +208,7 @@
     .hidden { display: none !important; }
     .toast {
       position: fixed;
-      top: 66px;
+      top: calc(66px + env(safe-area-inset-top, 0px));
       left: 50%;
       transform: translateX(-50%);
       z-index: 60;
@@ -303,6 +311,7 @@
       </div>
     </div>
     <div class="row" style="gap:6px">
+      <button id="install-app-btn" class="sm primary hidden" type="button" onclick="triggerInstallApp()">📲 Instalar App</button>
       <span id="offline-badge" class="pill green">Online</span>
       <button id="sync-btn" class="sm blue hidden" onclick="flushQueue()">Sincronizar (<span id="sync-cnt">0</span>)</button>
     </div>
@@ -726,6 +735,27 @@
       <div id="hm-body"></div>
       <div class="row" style="justify-content:flex-end;margin-top:12px">
         <button onclick="closeModal('hist-modal')">Fechar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Instalar no iPhone / iPad (iOS) -->
+  <div class="modal-backdrop" id="ios-install-modal" onclick="if(event.target===this)closeModal('ios-install-modal')">
+    <div class="modal">
+      <h3>📲 Instalar SmartCart no iPhone</h3>
+      <p style="font-size:.88rem;color:var(--muted);margin:0 0 12px;line-height:1.45">
+        O iPhone permite transformar este site em um aplicativo de tela cheia na sua Tela de Início (sem barra do navegador):
+      </p>
+      <ol style="font-size:.88rem;line-height:1.6;margin:0 0 12px;padding-left:20px;color:var(--text)">
+        <li>No <strong>Safari</strong> (ou Chrome do iPhone), toque no botão <strong>Compartilhar</strong> (ícone de quadrado com seta para cima ⬆️).</li>
+        <li>Role o menu para baixo e toque em <strong>“Adicionar à Tela de Início”</strong> (➕).</li>
+        <li>Toque em <strong>“Adicionar”</strong> no canto superior direito.</li>
+      </ol>
+      <p style="font-size:.78rem;color:var(--muted);background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:10px;margin:0 0 12px">
+        💡 Depois, abra o SmartCart direto pelo novo ícone na Tela de Início — ele abrirá em tela cheia igual a um aplicativo nativo! No 1º acesso pelo ícone, faça login uma única vez (sua sessão fica salva por 30 dias lá dentro).
+      </p>
+      <div class="row" style="justify-content:flex-end">
+        <button class="primary" onclick="closeModal('ios-install-modal')">Entendi</button>
       </div>
     </div>
   </div>
@@ -2470,10 +2500,60 @@
 
     window.addEventListener('online', () => { updateNetworkUI(); flushQueue(); });
     window.addEventListener('offline', updateNetworkUI);
+
+    // PWA Install support (Android/Desktop prompt + iOS Safari guide)
+    let deferredInstallPrompt = null;
+    const isStandaloneApp = () =>
+      window.navigator.standalone === true ||
+      (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches);
+    const isInIframe = () => {
+      try { return window.self !== window.top; } catch { return true; }
+    };
+    const isIOSDevice = () =>
+      /iphone|ipad|ipod/i.test(navigator.userAgent || '') ||
+      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+
+    function updateInstallButtonUI() {
+      const btn = document.getElementById('install-app-btn');
+      if (!btn) return;
+      if (isStandaloneApp() || isInIframe() || state.me?.via_ingress) {
+        btn.classList.add('hidden');
+        return;
+      }
+      if (deferredInstallPrompt || isIOSDevice()) {
+        btn.classList.remove('hidden');
+      }
+    }
+
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredInstallPrompt = e;
+      updateInstallButtonUI();
+    });
+    window.addEventListener('appinstalled', () => {
+      deferredInstallPrompt = null;
+      const btn = document.getElementById('install-app-btn');
+      if (btn) btn.classList.add('hidden');
+    });
+
+    async function triggerInstallApp() {
+      if (deferredInstallPrompt) {
+        deferredInstallPrompt.prompt();
+        try { await deferredInstallPrompt.userChoice; } catch {}
+        deferredInstallPrompt = null;
+        updateInstallButtonUI();
+        return;
+      }
+      if (isIOSDevice()) {
+        openModal('ios-install-modal');
+      }
+    }
+
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('./sw.js').catch(() => {});
     }
-    boot();
+    updateInstallButtonUI();
+    boot().then(() => updateInstallButtonUI()).catch(() => {});
   </script>
 </body>
 </html>
