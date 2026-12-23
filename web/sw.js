@@ -1,4 +1,4 @@
-const CACHE_NAME = 'smartcart-shell-v9';
+const CACHE_NAME = 'smartcart-shell-v10';
 const ASSETS = ['./', './index.html', './manifest.webmanifest', './icon.svg', './apple-touch-icon.png', './icon-192.png', './icon-512.png', './jsqr.min.js'];
 
 self.addEventListener('install', (event) => {

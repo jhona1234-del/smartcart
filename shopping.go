@@ -17,6 +17,118 @@ type Store struct {
 	CreatedAt string `json:"created_at"`
 }
 
+type NFCeAliasView struct {
+	ID          string `json:"id"`
+	ItemID      string `json:"item_id"`
+	RawDescNorm string `json:"raw_desc_norm"`
+	DefaultNote string `json:"default_note,omitempty"`
+}
+
+func loadAliases(db *sql.DB, householdID string) []NFCeAliasView {
+	rows, err := db.Query(
+		`SELECT id, item_id, raw_desc_norm, default_note FROM nfce_aliases WHERE household_id = ? ORDER BY raw_desc_norm ASC`,
+		householdID,
+	)
+	if err != nil {
+		return []NFCeAliasView{}
+	}
+	defer rows.Close()
+	out := make([]NFCeAliasView, 0)
+	for rows.Next() {
+		var a NFCeAliasView
+		if err := rows.Scan(&a.ID, &a.ItemID, &a.RawDescNorm, &a.DefaultNote); err == nil {
+			out = append(out, a)
+		}
+	}
+	return out
+}
+
+func upsertAliasInExec(execer interface {
+	Exec(string, ...interface{}) (sql.Result, error)
+}, householdID, itemID, aliasText, defaultNote string) {
+	normDesc := normPT(aliasText)
+	if normDesc == "" || strings.TrimSpace(itemID) == "" {
+		return
+	}
+	_, _ = execer.Exec(
+		`INSERT INTO nfce_aliases (id, household_id, raw_desc_norm, raw_code, item_id, default_note, created_at)
+		 VALUES (?, ?, ?, '', ?, ?, ?)
+		 ON CONFLICT(household_id, raw_desc_norm) DO UPDATE SET
+		   item_id = excluded.item_id,
+		   default_note = CASE WHEN excluded.default_note <> '' THEN excluded.default_note ELSE nfce_aliases.default_note END`,
+		newID("al"), householdID, normDesc, itemID, strings.TrimSpace(defaultNote), nowBRT().Format(time.RFC3339),
+	)
+}
+
+func resolveEditedItemTarget(tx *sql.Tx, householdID, curItemID string, reqItemID, reqName, reqCategory *string, renameCatalog bool, unit string, pack float64) (string, error) {
+	targetItemID := curItemID
+	createNew := false
+	if reqItemID != nil {
+		ri := strings.TrimSpace(*reqItemID)
+		if ri == "__new__" {
+			createNew = true
+		} else if ri != "" && ri != curItemID {
+			var found string
+			if err := tx.QueryRow(`SELECT id FROM catalog_items WHERE id = ? AND household_id = ?`, ri, householdID).Scan(&found); err != nil {
+				return "", fmt.Errorf("item de catálogo selecionado não encontrado nesta Casa")
+			}
+			targetItemID = found
+		}
+	}
+
+	if reqName != nil {
+		cleanName := strings.TrimSpace(strings.Join(strings.Fields(*reqName), " "))
+		if cleanName != "" {
+			if targetItemID == curItemID && renameCatalog && !createNew {
+				var otherID string
+				err := tx.QueryRow(
+					`SELECT id FROM catalog_items WHERE household_id = ? AND LOWER(name) = LOWER(?) AND id != ?`,
+					householdID, cleanName, curItemID,
+				).Scan(&otherID)
+				if err == nil && otherID != "" {
+					targetItemID = otherID
+				} else {
+					if _, err := tx.Exec(`UPDATE catalog_items SET name = ? WHERE id = ? AND household_id = ?`, cleanName, curItemID, householdID); err != nil {
+						return "", fmt.Errorf("erro ao renomear item no catálogo: %w", err)
+					}
+				}
+			} else {
+				var existingID string
+				err := tx.QueryRow(
+					`SELECT id FROM catalog_items WHERE household_id = ? AND LOWER(name) = LOWER(?)`,
+					householdID, cleanName,
+				).Scan(&existingID)
+				if err == nil && existingID != "" {
+					targetItemID = existingID
+				} else {
+					cleanCat := "Geral"
+					if reqCategory != nil && strings.TrimSpace(*reqCategory) != "" {
+						cleanCat = strings.TrimSpace(*reqCategory)
+					}
+					cleanUnit := normalizeUnitLabel(unit)
+					if pack <= 0 {
+						pack = 1
+					}
+					newCatID := newID("cat")
+					if _, err := tx.Exec(
+						`INSERT INTO catalog_items (id, household_id, name, category, default_unit, default_pack_size, created_at)
+						 VALUES (?, ?, ?, ?, ?, ?, ?)`,
+						newCatID, householdID, cleanName, cleanCat, cleanUnit, pack, nowBRT().Format(time.RFC3339),
+					); err != nil {
+						return "", fmt.Errorf("erro ao criar item no catálogo: %w", err)
+					}
+					targetItemID = newCatID
+				}
+			}
+		}
+	}
+
+	if reqCategory != nil && strings.TrimSpace(*reqCategory) != "" {
+		_, _ = tx.Exec(`UPDATE catalog_items SET category = ? WHERE id = ? AND household_id = ?`, strings.TrimSpace(*reqCategory), targetItemID, householdID)
+	}
+	return targetItemID, nil
+}
+
 type ShoppingListItemView struct {
 	ID                  string  `json:"id"`
 	ItemID              string  `json:"item_id"`
@@ -215,6 +327,7 @@ func (app *App) handleDashboard(w http.ResponseWriter, r *http.Request) {
 		"stores":                stores,
 		"active_list":           activeList,
 		"catalog":               analytics.CatalogForecast,
+		"aliases":               loadAliases(app.db, ctx.HouseholdID),
 		"replenish_suggestions": suggestions,
 		"cart_summary": map[string]interface{}{
 			"total_items":     len(activeList),
@@ -420,6 +533,146 @@ func (app *App) handleCatalog(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]interface{}{"id": id, "unit": unit, "pack_size": pack})
 }
 
+func (app *App) handleCatalogByID(w http.ResponseWriter, r *http.Request) {
+	itemID := strings.TrimPrefix(r.URL.Path, "/api/v1/catalog/")
+	itemID = strings.TrimSpace(strings.Split(itemID, "/")[0])
+	if itemID == "" {
+		writeErr(w, http.StatusBadRequest, "ID do item inválido")
+		return
+	}
+	ctx, ok := app.requireApprovedHousehold(w, r)
+	if !ok {
+		return
+	}
+	if r.Method != http.MethodPatch && r.Method != http.MethodPut {
+		writeErr(w, http.StatusMethodNotAllowed, "Método não permitido")
+		return
+	}
+
+	var curName, curCat, curUnit, curNote string
+	var curPack float64
+	if err := app.db.QueryRow(
+		`SELECT name, category, default_unit, default_pack_size, default_note
+		 FROM catalog_items WHERE id = ? AND household_id = ?`,
+		itemID, ctx.HouseholdID,
+	).Scan(&curName, &curCat, &curUnit, &curPack, &curNote); err != nil {
+		writeErr(w, http.StatusNotFound, "Item do catálogo não encontrado nesta Casa")
+		return
+	}
+
+	var req struct {
+		Name            *string  `json:"name"`
+		Category        *string  `json:"category"`
+		DefaultUnit     *string  `json:"default_unit"`
+		Unit            *string  `json:"unit"`
+		DefaultPackSize *float64 `json:"default_pack_size"`
+		PackSize        *float64 `json:"pack_size"`
+		DefaultNote     *string  `json:"default_note"`
+		Note            *string  `json:"note"`
+		AliasText       *string  `json:"alias_text"`
+	}
+	if err := decodeJSONBody(w, r, &req); err != nil {
+		writeErr(w, http.StatusBadRequest, "JSON inválido")
+		return
+	}
+
+	newName := curName
+	if req.Name != nil {
+		n := strings.TrimSpace(strings.Join(strings.Fields(*req.Name), " "))
+		if n == "" {
+			writeErr(w, http.StatusBadRequest, "Informe o nome do item.")
+			return
+		}
+		var dup int
+		_ = app.db.QueryRow(
+			`SELECT COUNT(*) FROM catalog_items WHERE household_id = ? AND LOWER(name) = LOWER(?) AND id != ?`,
+			ctx.HouseholdID, n, itemID,
+		).Scan(&dup)
+		if dup > 0 {
+			writeErr(w, http.StatusConflict, "Já existe outro item com este nome no catálogo.")
+			return
+		}
+		newName = n
+	}
+	if req.Category != nil && strings.TrimSpace(*req.Category) != "" {
+		curCat = strings.TrimSpace(*req.Category)
+	}
+	if req.DefaultUnit != nil && strings.TrimSpace(*req.DefaultUnit) != "" {
+		curUnit = normalizeUnitLabel(*req.DefaultUnit)
+	} else if req.Unit != nil && strings.TrimSpace(*req.Unit) != "" {
+		curUnit = normalizeUnitLabel(*req.Unit)
+	}
+	if req.DefaultPackSize != nil && *req.DefaultPackSize > 0 {
+		curPack = *req.DefaultPackSize
+	} else if req.PackSize != nil && *req.PackSize > 0 {
+		curPack = *req.PackSize
+	}
+	if req.DefaultNote != nil {
+		curNote = strings.TrimSpace(*req.DefaultNote)
+	} else if req.Note != nil {
+		curNote = strings.TrimSpace(*req.Note)
+	}
+
+	if _, err := app.db.Exec(
+		`UPDATE catalog_items SET name = ?, category = ?, default_unit = ?, default_pack_size = ?, default_note = ?
+		 WHERE id = ? AND household_id = ?`,
+		newName, curCat, curUnit, curPack, curNote, itemID, ctx.HouseholdID,
+	); err != nil {
+		writeErr(w, http.StatusInternalServerError, "Erro ao atualizar item do catálogo")
+		return
+	}
+	if req.AliasText != nil && strings.TrimSpace(*req.AliasText) != "" {
+		upsertAliasInExec(app.db, ctx.HouseholdID, itemID, *req.AliasText, curNote)
+	}
+	writeAuditLog(app.db, ctx.HouseholdID, ctx.DisplayName, "CATALOG_ITEM_EDITED", fmt.Sprintf("%s -> %s (%s)", curName, newName, curCat))
+	if ctx.HouseholdID == DefaultHouseholdID {
+		go app.pushHASensor()
+	}
+	writeJSON(w, http.StatusOK, map[string]interface{}{
+		"status": "ok",
+		"item": map[string]interface{}{
+			"id":                itemID,
+			"name":              newName,
+			"category":          curCat,
+			"default_unit":      curUnit,
+			"default_pack_size": curPack,
+			"default_note":      curNote,
+		},
+		"aliases": loadAliases(app.db, ctx.HouseholdID),
+	})
+}
+
+func (app *App) handleAliasByID(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodDelete {
+		writeErr(w, http.StatusMethodNotAllowed, "Método não permitido")
+		return
+	}
+	aliasID := strings.TrimPrefix(r.URL.Path, "/api/v1/aliases/")
+	aliasID = strings.TrimSpace(strings.Split(aliasID, "/")[0])
+	if aliasID == "" {
+		writeErr(w, http.StatusBadRequest, "ID do alias inválido")
+		return
+	}
+	ctx, ok := app.requireApprovedHousehold(w, r)
+	if !ok {
+		return
+	}
+	res, err := app.db.Exec(`DELETE FROM nfce_aliases WHERE id = ? AND household_id = ?`, aliasID, ctx.HouseholdID)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "Erro ao remover alias")
+		return
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		writeErr(w, http.StatusNotFound, "Alias não encontrado nesta Casa")
+		return
+	}
+	writeAuditLog(app.db, ctx.HouseholdID, ctx.DisplayName, "ALIAS_DELETED", fmt.Sprintf("alias=%s", aliasID))
+	writeJSON(w, http.StatusOK, map[string]interface{}{
+		"status":  "deleted",
+		"aliases": loadAliases(app.db, ctx.HouseholdID),
+	})
+}
+
 func (app *App) handleListItems(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		writeErr(w, http.StatusMethodNotAllowed, "Método não permitido")
@@ -576,6 +829,11 @@ func (app *App) handleListItemByID(w http.ResponseWriter, r *http.Request) {
 		Unit           *string  `json:"unit"`
 		Note           *string  `json:"note"`
 		StoreID        *string  `json:"store_id"`
+		ItemID         *string  `json:"item_id"`
+		Name           *string  `json:"name"`
+		RenameCatalog  *bool    `json:"rename_catalog"`
+		Category       *string  `json:"category"`
+		AliasText      *string  `json:"alias_text"`
 	}
 	if err := decodeJSONBody(w, r, &req); err != nil {
 		writeErr(w, http.StatusBadRequest, "JSON inválido")
@@ -627,25 +885,55 @@ func (app *App) handleListItemByID(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	if _, err := app.db.Exec(
+	renameCatalog := true
+	if req.RenameCatalog != nil {
+		renameCatalog = *req.RenameCatalog
+	}
+
+	tx, err := app.db.Begin()
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "Erro ao iniciar transação")
+		return
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	targetItemID, tErr := resolveEditedItemTarget(tx, ctx.HouseholdID, curItemID, req.ItemID, req.Name, req.Category, renameCatalog, curUnit, curPack)
+	if tErr != nil {
+		writeErr(w, http.StatusBadRequest, tErr.Error())
+		return
+	}
+
+	if _, err := tx.Exec(
 		`UPDATE shopping_list_items
-		 SET planned_qty = ?, unit = ?, pack_size = ?, note = ?, checked = ?, paid_unit_price = ?, paid_total_price = ?, store_id = ?, checked_at = ?
+		 SET item_id = ?, planned_qty = ?, unit = ?, pack_size = ?, note = ?, checked = ?, paid_unit_price = ?, paid_total_price = ?, store_id = ?, checked_at = ?
 		 WHERE id = ? AND household_id = ?`,
-		curQty, curUnit, curPack, curNote, curChk, curPrice, paidTotal, curStoreID, checkedAt, id, ctx.HouseholdID,
+		targetItemID, curQty, curUnit, curPack, curNote, curChk, curPrice, paidTotal, curStoreID, checkedAt, id, ctx.HouseholdID,
 	); err != nil {
 		writeErr(w, http.StatusInternalServerError, "Erro ao atualizar item")
 		return
 	}
 	if req.Note != nil && strings.TrimSpace(*req.Note) != "" {
-		_, _ = app.db.Exec(
+		_, _ = tx.Exec(
 			`UPDATE catalog_items SET default_unit = ?, default_pack_size = ?, default_note = ? WHERE id = ? AND household_id = ?`,
-			curUnit, curPack, curNote, curItemID, ctx.HouseholdID,
+			curUnit, curPack, curNote, targetItemID, ctx.HouseholdID,
 		)
 	} else {
-		_, _ = app.db.Exec(
+		_, _ = tx.Exec(
 			`UPDATE catalog_items SET default_unit = ?, default_pack_size = ? WHERE id = ? AND household_id = ?`,
-			curUnit, curPack, curItemID, ctx.HouseholdID,
+			curUnit, curPack, targetItemID, ctx.HouseholdID,
 		)
+	}
+	if req.AliasText != nil && strings.TrimSpace(*req.AliasText) != "" {
+		upsertAliasInExec(tx, ctx.HouseholdID, targetItemID, *req.AliasText, curNote)
+	}
+
+	if err := tx.Commit(); err != nil {
+		writeErr(w, http.StatusInternalServerError, "Erro ao salvar alterações do item")
+		return
+	}
+
+	if req.ItemID != nil || req.Name != nil || req.PlannedQty != nil || req.PaidUnitPrice != nil || req.PaidTotalPrice != nil || req.Note != nil || req.AliasText != nil {
+		writeAuditLog(app.db, ctx.HouseholdID, ctx.DisplayName, "LIST_ITEM_EDITED", fmt.Sprintf("list=%s item=%s qty=%.2f %s", id, targetItemID, curQty, curUnit))
 	}
 
 	if ctx.HouseholdID == DefaultHouseholdID {
@@ -828,8 +1116,12 @@ func (app *App) handleFinishTrip(w http.ResponseWriter, r *http.Request) {
 }
 
 func (app *App) handleTripByID(w http.ResponseWriter, r *http.Request) {
-	tripID := strings.TrimPrefix(r.URL.Path, "/api/v1/trips/")
-	tripID = strings.TrimSpace(strings.Split(tripID, "/")[0])
+	trimmed := strings.Trim(strings.TrimPrefix(r.URL.Path, "/api/v1/trips/"), "/")
+	parts := strings.Split(trimmed, "/")
+	tripID := ""
+	if len(parts) > 0 {
+		tripID = strings.TrimSpace(parts[0])
+	}
 	if tripID == "" || tripID == "finish" {
 		writeErr(w, http.StatusBadRequest, "ID da compra inválido")
 		return
@@ -837,6 +1129,11 @@ func (app *App) handleTripByID(w http.ResponseWriter, r *http.Request) {
 
 	ctx, ok := app.requireApprovedHousehold(w, r)
 	if !ok {
+		return
+	}
+
+	if len(parts) == 3 && parts[1] == "items" && strings.TrimSpace(parts[2]) != "" {
+		app.handleTripItemByID(w, r, ctx, tripID, strings.TrimSpace(parts[2]))
 		return
 	}
 
@@ -925,6 +1222,184 @@ func (app *App) handleTripByID(w http.ResponseWriter, r *http.Request) {
 	}
 
 	writeErr(w, http.StatusMethodNotAllowed, "Método não permitido")
+}
+
+func (app *App) handleTripItemByID(w http.ResponseWriter, r *http.Request, ctx AuthContext, tripID, histID string) {
+	var curItemID, curUnit, curNote string
+	var curQty, curPack, curUnitPrice, curTotalPrice float64
+	err := app.db.QueryRow(
+		`SELECT item_id, qty, unit, pack_size, unit_price, total_price, note
+		 FROM purchase_history WHERE id = ? AND trip_id = ? AND household_id = ?`,
+		histID, tripID, ctx.HouseholdID,
+	).Scan(&curItemID, &curQty, &curUnit, &curPack, &curUnitPrice, &curTotalPrice, &curNote)
+	if err != nil {
+		writeErr(w, http.StatusNotFound, "Item da compra não encontrado nesta Casa")
+		return
+	}
+
+	if r.Method == http.MethodDelete {
+		tx, err := app.db.Begin()
+		if err != nil {
+			writeErr(w, http.StatusInternalServerError, "Erro ao iniciar transação")
+			return
+		}
+		defer func() { _ = tx.Rollback() }()
+
+		if _, err := tx.Exec(`DELETE FROM purchase_history WHERE id = ? AND trip_id = ? AND household_id = ?`, histID, tripID, ctx.HouseholdID); err != nil {
+			writeErr(w, http.StatusInternalServerError, "Erro ao excluir item da compra")
+			return
+		}
+		var newCount int
+		var newTotal float64
+		_ = tx.QueryRow(`SELECT COUNT(*), COALESCE(SUM(total_price), 0) FROM purchase_history WHERE household_id = ? AND trip_id = ?`, ctx.HouseholdID, tripID).Scan(&newCount, &newTotal)
+		newTotal = round2(newTotal)
+		tripDeleted := false
+		if newCount == 0 {
+			_, _ = tx.Exec(`DELETE FROM nfce_imports WHERE household_id = ? AND trip_id = ?`, ctx.HouseholdID, tripID)
+			_, _ = tx.Exec(`DELETE FROM purchase_trips WHERE id = ? AND household_id = ?`, tripID, ctx.HouseholdID)
+			tripDeleted = true
+		} else {
+			_, _ = tx.Exec(`UPDATE purchase_trips SET items_count = ?, total_spent = ? WHERE id = ? AND household_id = ?`, newCount, newTotal, tripID, ctx.HouseholdID)
+		}
+		if err := tx.Commit(); err != nil {
+			writeErr(w, http.StatusInternalServerError, "Erro ao confirmar exclusão")
+			return
+		}
+		writeAuditLog(app.db, ctx.HouseholdID, ctx.DisplayName, "TRIP_ITEM_DELETED", fmt.Sprintf("trip=%s hist=%s trip_deleted=%v", tripID, histID, tripDeleted))
+		if ctx.HouseholdID == DefaultHouseholdID {
+			go app.pushHASensor()
+		}
+		writeJSON(w, http.StatusOK, map[string]interface{}{
+			"status":           "deleted",
+			"trip_deleted":     tripDeleted,
+			"trip_items_count": newCount,
+			"trip_total":       newTotal,
+		})
+		return
+	}
+
+	if r.Method != http.MethodPatch && r.Method != http.MethodPut {
+		writeErr(w, http.StatusMethodNotAllowed, "Método não permitido")
+		return
+	}
+
+	var req struct {
+		ItemID        *string  `json:"item_id"`
+		Name          *string  `json:"name"`
+		RenameCatalog *bool    `json:"rename_catalog"`
+		Category      *string  `json:"category"`
+		Qty           *float64 `json:"qty"`
+		Unit          *string  `json:"unit"`
+		PackSize      *float64 `json:"pack_size"`
+		UnitPrice     *float64 `json:"unit_price"`
+		TotalPrice    *float64 `json:"total_price"`
+		Note          *string  `json:"note"`
+		AliasText     *string  `json:"alias_text"`
+	}
+	if err := decodeJSONBody(w, r, &req); err != nil {
+		writeErr(w, http.StatusBadRequest, "JSON inválido")
+		return
+	}
+
+	if req.Qty != nil && *req.Qty > 0 {
+		curQty = *req.Qty
+	}
+	if req.Unit != nil && strings.TrimSpace(*req.Unit) != "" {
+		curUnit = normalizeUnitLabel(*req.Unit)
+	}
+	if req.PackSize != nil && *req.PackSize > 0 {
+		curPack = *req.PackSize
+	}
+	if req.Note != nil {
+		curNote = strings.TrimSpace(*req.Note)
+	}
+
+	switch {
+	case req.UnitPrice != nil && req.TotalPrice != nil:
+		if *req.UnitPrice >= 0 {
+			curUnitPrice = round2(*req.UnitPrice)
+		}
+		if *req.TotalPrice >= 0 {
+			curTotalPrice = round2(*req.TotalPrice)
+		}
+	case req.TotalPrice != nil:
+		if *req.TotalPrice >= 0 {
+			curTotalPrice = round2(*req.TotalPrice)
+			if curQty > 0 {
+				curUnitPrice = round2(curTotalPrice / curQty)
+			}
+		}
+	case req.UnitPrice != nil:
+		if *req.UnitPrice >= 0 {
+			curUnitPrice = round2(*req.UnitPrice)
+			curTotalPrice = round2(curQty * curUnitPrice)
+		}
+	case req.Qty != nil:
+		curTotalPrice = round2(curQty * curUnitPrice)
+	}
+
+	normPrice, normBase := computeNormalizedPrice(curUnitPrice, curPack, curUnit)
+	renameCatalog := true
+	if req.RenameCatalog != nil {
+		renameCatalog = *req.RenameCatalog
+	}
+
+	tx, err := app.db.Begin()
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "Erro ao iniciar transação")
+		return
+	}
+	defer func() { _ = tx.Rollback() }()
+
+	targetItemID, tErr := resolveEditedItemTarget(tx, ctx.HouseholdID, curItemID, req.ItemID, req.Name, req.Category, renameCatalog, curUnit, curPack)
+	if tErr != nil {
+		writeErr(w, http.StatusBadRequest, tErr.Error())
+		return
+	}
+
+	if _, err := tx.Exec(
+		`UPDATE purchase_history
+		 SET item_id = ?, qty = ?, unit = ?, pack_size = ?, unit_price = ?, total_price = ?, normalized_price = ?, normalized_base = ?, note = ?
+		 WHERE id = ? AND trip_id = ? AND household_id = ?`,
+		targetItemID, curQty, curUnit, curPack, curUnitPrice, curTotalPrice, normPrice, normBase, curNote,
+		histID, tripID, ctx.HouseholdID,
+	); err != nil {
+		writeErr(w, http.StatusInternalServerError, "Erro ao atualizar item da compra")
+		return
+	}
+
+	if req.Note != nil && strings.TrimSpace(*req.Note) != "" {
+		_, _ = tx.Exec(`UPDATE catalog_items SET default_note = ?, default_unit = ?, default_pack_size = ? WHERE id = ? AND household_id = ?`, curNote, curUnit, curPack, targetItemID, ctx.HouseholdID)
+	}
+	if req.AliasText != nil && strings.TrimSpace(*req.AliasText) != "" {
+		upsertAliasInExec(tx, ctx.HouseholdID, targetItemID, *req.AliasText, curNote)
+	}
+
+	var newCount int
+	var newTotal float64
+	_ = tx.QueryRow(`SELECT COUNT(*), COALESCE(SUM(total_price), 0) FROM purchase_history WHERE household_id = ? AND trip_id = ?`, ctx.HouseholdID, tripID).Scan(&newCount, &newTotal)
+	newTotal = round2(newTotal)
+	if _, err := tx.Exec(`UPDATE purchase_trips SET items_count = ?, total_spent = ? WHERE id = ? AND household_id = ?`, newCount, newTotal, tripID, ctx.HouseholdID); err != nil {
+		writeErr(w, http.StatusInternalServerError, "Erro ao recalcular total da compra")
+		return
+	}
+
+	if err := tx.Commit(); err != nil {
+		writeErr(w, http.StatusInternalServerError, "Erro ao confirmar edição do item")
+		return
+	}
+	writeAuditLog(app.db, ctx.HouseholdID, ctx.DisplayName, "TRIP_ITEM_EDITED", fmt.Sprintf("trip=%s hist=%s item=%s qty=%.2f %s total=%.2f", tripID, histID, targetItemID, curQty, curUnit, curTotalPrice))
+	if ctx.HouseholdID == DefaultHouseholdID {
+		go app.pushHASensor()
+	}
+	writeJSON(w, http.StatusOK, map[string]interface{}{
+		"status":           "ok",
+		"trip_id":          tripID,
+		"history_id":       histID,
+		"item_id":          targetItemID,
+		"trip_items_count": newCount,
+		"trip_total":       newTotal,
+	})
 }
 
 func (app *App) handleAnalytics(w http.ResponseWriter, r *http.Request) {

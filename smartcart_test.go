@@ -180,9 +180,9 @@ func TestShrinkflationAndForecastAnalytics(t *testing.T) {
 		pack    float64
 		price   float64
 	}{
-		{46, "Zaffari", 500, 18.00}, // R$ 36.00/kg
+		{46, "Zaffari", 500, 18.00},  // R$ 36.00/kg
 		{31, "Atacadão", 500, 16.50}, // R$ 33.00/kg (best)
-		{16, "Zaffari", 500, 18.00}, // R$ 36.00/kg (last)
+		{16, "Zaffari", 500, 18.00},  // R$ 36.00/kg (last)
 	}
 	for _, d := range dates {
 		dt := now.AddDate(0, 0, -d.daysAgo)
@@ -1627,5 +1627,195 @@ func TestFeedbackImagesDiagnosticsAndAdminDetail(t *testing.T) {
 	}
 	if rGone := doReqKey(t, h, "GET", "/api/v1/admin/feedback/"+fbRes.ID, app.internalKey, nil); rGone.Code != http.StatusNotFound {
 		t.Fatalf("expected 404 after delete, got %d", rGone.Code)
+	}
+}
+
+func TestEditListTripCatalogItemsAndAliases(t *testing.T) {
+	app, h := setupTestApp(t)
+
+	// Register House A and House B (for multi-tenant checks)
+	rA := doReq(t, h, "POST", "/api/v1/auth/register", "", map[string]interface{}{
+		"username": "edit_a", "display_name": "EditA", "password": "SenhaForte123", "accept_terms": true, "household_name": "Casa Edit A",
+	})
+	var resA struct {
+		Token       string `json:"token"`
+		HouseholdID string `json:"household_id"`
+	}
+	_ = json.Unmarshal(rA.Body.Bytes(), &resA)
+
+	rB := doReq(t, h, "POST", "/api/v1/auth/register", "", map[string]interface{}{
+		"username": "edit_b", "display_name": "EditB", "password": "SenhaForte123", "accept_terms": true, "household_name": "Casa Edit B",
+	})
+	var resB struct {
+		Token string `json:"token"`
+	}
+	_ = json.Unmarshal(rB.Body.Bytes(), &resB)
+
+	// Seed a second catalog item for linking
+	altCatID, _, _, err := upsertCatalogItem(app.db, resA.HouseholdID, "Café Torrado", "Mercearia", "g", 500)
+	if err != nil {
+		t.Fatalf("seed altCat: %v", err)
+	}
+
+	// 1. Add pending list item & edit it (rename, qty, unit, note, alias) WITHOUT checking it
+	rAdd := doReq(t, h, "POST", "/api/v1/list/items", resA.Token, map[string]interface{}{
+		"name": "Cafezinho", "planned_qty": 1, "unit": "un",
+	})
+	var addRes struct {
+		ID   string               `json:"id"`
+		Item ShoppingListItemView `json:"item"`
+	}
+	_ = json.Unmarshal(rAdd.Body.Bytes(), &addRes)
+
+	rEd1 := doReq(t, h, "PATCH", "/api/v1/list/items/"+addRes.ID, resA.Token, map[string]interface{}{
+		"name":           "Café Gourmet",
+		"rename_catalog": true,
+		"category":       "Mercearia",
+		"planned_qty":    2,
+		"unit":           "pct",
+		"pack_size":      500,
+		"note":           "Moído fino",
+		"alias_text":     "CAFE GOURM 500G",
+	})
+	if rEd1.Code != http.StatusOK {
+		t.Fatalf("edit pending list item failed: %d %s", rEd1.Code, rEd1.Body.String())
+	}
+	var ed1 struct {
+		Item ShoppingListItemView `json:"item"`
+	}
+	_ = json.Unmarshal(rEd1.Body.Bytes(), &ed1)
+	if ed1.Item.Checked || ed1.Item.Name != "Café Gourmet" || ed1.Item.PlannedQty != 2 || ed1.Item.Unit != "pct" || ed1.Item.Note != "Moído fino" {
+		t.Fatalf("unexpected edited pending item: %+v", ed1.Item)
+	}
+
+	// Verify alias appears in dashboard
+	rDash := doReq(t, h, "GET", "/api/v1/dashboard", resA.Token, nil)
+	var dash struct {
+		Aliases []NFCeAliasView `json:"aliases"`
+	}
+	_ = json.Unmarshal(rDash.Body.Bytes(), &dash)
+	if len(dash.Aliases) != 1 || dash.Aliases[0].ItemID != ed1.Item.ItemID {
+		t.Fatalf("expected 1 alias for %s, got %+v", ed1.Item.ItemID, dash.Aliases)
+	}
+	aliasID := dash.Aliases[0].ID
+
+	// 2. Relink list item to altCatID
+	rEd2 := doReq(t, h, "PATCH", "/api/v1/list/items/"+addRes.ID, resA.Token, map[string]interface{}{
+		"item_id": altCatID,
+		"checked": true, "paid_unit_price": 18.50,
+	})
+	if rEd2.Code != http.StatusOK {
+		t.Fatalf("relink list item failed: %d %s", rEd2.Code, rEd2.Body.String())
+	}
+	var ed2 struct {
+		Item ShoppingListItemView `json:"item"`
+	}
+	_ = json.Unmarshal(rEd2.Body.Bytes(), &ed2)
+	if ed2.Item.ItemID != altCatID || ed2.Item.Name != "Café Torrado" || ed2.Item.PaidTotalPrice != 37.00 {
+		t.Fatalf("unexpected relinked item: %+v", ed2.Item)
+	}
+
+	// Add a second item to cart & finish trip
+	rAdd2 := doReq(t, h, "POST", "/api/v1/list/items", resA.Token, map[string]interface{}{
+		"name": "Leite Integral", "planned_qty": 1, "unit": "L",
+	})
+	var add2 struct {
+		ID string `json:"id"`
+	}
+	_ = json.Unmarshal(rAdd2.Body.Bytes(), &add2)
+	_ = doReq(t, h, "PATCH", "/api/v1/list/items/"+add2.ID, resA.Token, map[string]interface{}{
+		"checked": true, "paid_unit_price": 5.00,
+	})
+	rFin := doReq(t, h, "POST", "/api/v1/trips/finish", resA.Token, map[string]interface{}{"store_name": "Zaffari"})
+	var fin struct {
+		TripID string `json:"trip_id"`
+	}
+	_ = json.Unmarshal(rFin.Body.Bytes(), &fin)
+
+	// Load trip detail
+	rTr := doReq(t, h, "GET", "/api/v1/trips/"+fin.TripID, resA.Token, nil)
+	var tr struct {
+		Trip  TripSummary          `json:"trip"`
+		Items []PurchaseHistoryRow `json:"items"`
+	}
+	_ = json.Unmarshal(rTr.Body.Bytes(), &tr)
+	if len(tr.Items) != 2 {
+		t.Fatalf("expected 2 trip items, got %d", len(tr.Items))
+	}
+	histCoffee := tr.Items[0]
+	histMilk := tr.Items[1]
+	if histCoffee.ItemID != altCatID {
+		histCoffee, histMilk = histMilk, histCoffee
+	}
+
+	// Multi-tenant isolation: House B gets 404
+	if rc := doReq(t, h, "PATCH", "/api/v1/trips/"+fin.TripID+"/items/"+histCoffee.ID, resB.Token, map[string]interface{}{"qty": 9}); rc.Code != http.StatusNotFound {
+		t.Fatalf("cross-tenant PATCH trip item expected 404, got %d", rc.Code)
+	}
+	if rc := doReq(t, h, "DELETE", "/api/v1/trips/"+fin.TripID+"/items/"+histCoffee.ID, resB.Token, nil); rc.Code != http.StatusNotFound {
+		t.Fatalf("cross-tenant DELETE trip item expected 404, got %d", rc.Code)
+	}
+
+	// 3. Edit bought item (change qty, price, note, alias) -> recalculates trip total
+	rTE := doReq(t, h, "PATCH", "/api/v1/trips/"+fin.TripID+"/items/"+histCoffee.ID, resA.Token, map[string]interface{}{
+		"qty":        3,
+		"unit_price": 20.00,
+		"note":       "Pacote azul",
+		"alias_text": "CAFE TORR 500G",
+	})
+	if rTE.Code != http.StatusOK {
+		t.Fatalf("PATCH trip item failed: %d %s", rTE.Code, rTE.Body.String())
+	}
+	var teRes struct {
+		TripTotal float64 `json:"trip_total"`
+		Count     int     `json:"trip_items_count"`
+	}
+	_ = json.Unmarshal(rTE.Body.Bytes(), &teRes)
+	if teRes.TripTotal != 65.00 || teRes.Count != 2 {
+		t.Fatalf("expected trip_total=65.00 count=2, got %+v", teRes)
+	}
+
+	// 4. Delete one trip item -> recalculates total to 60.00
+	rTD := doReq(t, h, "DELETE", "/api/v1/trips/"+fin.TripID+"/items/"+histMilk.ID, resA.Token, nil)
+	if rTD.Code != http.StatusOK {
+		t.Fatalf("DELETE trip item failed: %d %s", rTD.Code, rTD.Body.String())
+	}
+	var tdRes struct {
+		TripDeleted bool    `json:"trip_deleted"`
+		TripTotal   float64 `json:"trip_total"`
+	}
+	_ = json.Unmarshal(rTD.Body.Bytes(), &tdRes)
+	if tdRes.TripDeleted || tdRes.TripTotal != 60.00 {
+		t.Fatalf("expected trip_deleted=false trip_total=60.00, got %+v", tdRes)
+	}
+
+	// 5. Delete last trip item -> deletes trip
+	rTD2 := doReq(t, h, "DELETE", "/api/v1/trips/"+fin.TripID+"/items/"+histCoffee.ID, resA.Token, nil)
+	var tdRes2 struct {
+		TripDeleted bool `json:"trip_deleted"`
+	}
+	_ = json.Unmarshal(rTD2.Body.Bytes(), &tdRes2)
+	if !tdRes2.TripDeleted {
+		t.Fatalf("expected trip_deleted=true after deleting last item")
+	}
+
+	// 6. Edit catalog item & conflict check
+	rCat := doReq(t, h, "PATCH", "/api/v1/catalog/"+altCatID, resA.Token, map[string]interface{}{
+		"name": "Café Torrado Especial", "category": "Bebidas", "default_unit": "kg", "default_pack_size": 1, "default_note": "Grãos",
+	})
+	if rCat.Code != http.StatusOK {
+		t.Fatalf("PATCH catalog failed: %d %s", rCat.Code, rCat.Body.String())
+	}
+	rCatDup := doReq(t, h, "PATCH", "/api/v1/catalog/"+altCatID, resA.Token, map[string]interface{}{"name": "Café Gourmet"})
+	if rCatDup.Code != http.StatusConflict {
+		t.Fatalf("expected 409 conflict renaming catalog to existing name, got %d", rCatDup.Code)
+	}
+
+	// 7. Delete alias & check 404 on repeat
+	if rc := doReq(t, h, "DELETE", "/api/v1/aliases/"+aliasID, resA.Token, nil); rc.Code != http.StatusOK {
+		t.Fatalf("DELETE alias failed: %d", rc.Code)
+	}
+	if rc := doReq(t, h, "DELETE", "/api/v1/aliases/"+aliasID, resA.Token, nil); rc.Code != http.StatusNotFound {
+		t.Fatalf("repeat DELETE alias expected 404, got %d", rc.Code)
 	}
 }

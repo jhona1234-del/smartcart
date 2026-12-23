@@ -15,7 +15,7 @@ import (
 )
 
 const (
-	AppVersion           = "1.3.4"
+	AppVersion           = "1.3.5"
 	DefaultHouseholdID   = "casa-principal"
 	DefaultHouseholdName = "Casa Principal"
 	TermsVersion         = "2026-12-17"

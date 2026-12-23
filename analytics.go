@@ -374,12 +374,12 @@ func computeMarketIntelligence(db *sql.DB, householdID string, now time.Time) (A
 	wdTrips := make(map[int]int)
 	wdSpent := make(map[int]float64)
 	type storeAgg struct {
-		id, name   string
-		trips      int
-		spent      float64
-		wins       int
-		diffSum    float64
-		diffCount  int
+		id, name  string
+		trips     int
+		spent     float64
+		wins      int
+		diffSum   float64
+		diffCount int
 	}
 	storeMap := make(map[string]*storeAgg)
 	getStore := func(id, name string) *storeAgg {

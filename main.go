@@ -145,6 +145,8 @@ func (app *App) routes() http.Handler {
 	mux.HandleFunc("/api/v1/stores", app.handleStores)
 	mux.HandleFunc("/api/v1/stores/", app.handleStoreByID)
 	mux.HandleFunc("/api/v1/catalog", app.handleCatalog)
+	mux.HandleFunc("/api/v1/catalog/", app.handleCatalogByID)
+	mux.HandleFunc("/api/v1/aliases/", app.handleAliasByID)
 	mux.HandleFunc("/api/v1/list/items", app.handleListItems)
 	mux.HandleFunc("/api/v1/list/items/", app.handleListItemByID)
 	mux.HandleFunc("/api/v1/trips/finish", app.handleFinishTrip)

@@ -1437,7 +1437,7 @@ func (app *App) handleAdminFeedbackByID(w http.ResponseWriter, r *http.Request) 
 	case http.MethodGet:
 		var fb struct {
 			ID, Kind, Message, Contact, UserDisplay, AppVersion, Platform, CreatedAt string
-			ImagesJSON, DiagJSON                                                   string
+			ImagesJSON, DiagJSON                                                     string
 		}
 		err := app.db.QueryRow(
 			`SELECT id, kind, message, contact, user_display, app_version, platform, created_at, images_json, diagnostics_json

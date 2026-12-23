@@ -839,7 +839,7 @@
             <div style="font-size:.76rem;color:var(--muted)">Lista &amp; Preços Inteligentes</div>
           </div>
         </div>
-        <span id="about-version-badge" class="pill blue">v1.3.3</span>
+        <span id="about-version-badge" class="pill blue">v1.3.5</span>
       </div>
       <p style="font-size:.84rem;color:var(--muted);margin:0 0 12px;line-height:1.45">
         Aplicativo PWA de compras com histórico de preços, previsão de reposição, leitura de QR Code NFC-e e isolamento estrito por Casa (LGPD).
@@ -893,6 +893,109 @@
       <div class="row" style="justify-content:space-between;margin-top:12px">
         <button type="button" class="sm" id="fd-copy-btn" onclick="copyFeedbackDiagnostics()">📋 Copiar Diagnóstico JSON</button>
         <button type="button" onclick="closeModal('feedback-detail-modal')">Fechar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Edição Unificada de Item (Lista, Compra, Nota NFC-e & Catálogo) -->
+  <div class="modal-backdrop" id="item-edit-modal" style="z-index:55" onclick="if(event.target===this)closeModal('item-edit-modal')">
+    <div class="modal">
+      <h3 id="ie-title">✏️ Editar Item</h3>
+      <div id="ie-nfce-banner" class="hidden" style="background:var(--surface-2);border:1px solid rgba(56,189,248,.4);border-radius:10px;padding:8px 10px;font-size:.78rem;margin-bottom:10px">
+        <div style="color:var(--muted)">Descrição na nota fiscal:</div>
+        <strong id="ie-nfce-raw" style="word-break:break-word"></strong>
+        <label style="display:flex;gap:8px;align-items:center;margin-top:6px;font-size:.78rem;color:var(--text)">
+          <input type="checkbox" id="ie-save-alias" checked style="width:16px;height:16px;flex:0 0 auto">
+          <span>Lembrar associação (alias) para próximas notas</span>
+        </label>
+      </div>
+
+      <div id="ie-catalog-wrap" style="margin-bottom:10px">
+        <label style="font-size:.78rem;color:var(--muted);display:block">Item no catálogo / Alias
+          <select id="ie-catalog-select" style="width:100%;margin-top:4px" onchange="onItemEditCatalogChange()"></select>
+        </label>
+      </div>
+
+      <div style="margin-bottom:8px">
+        <label style="font-size:.78rem;color:var(--muted);display:block">Nome do item
+          <input id="ie-name" placeholder="Ex: Papel Higiênico Neve" style="width:100%;margin-top:4px">
+        </label>
+        <label id="ie-rename-wrap" class="hidden" style="display:flex;gap:8px;align-items:center;margin-top:6px;font-size:.76rem;color:var(--muted)">
+          <input type="checkbox" id="ie-rename-catalog" checked style="width:16px;height:16px;flex:0 0 auto">
+          <span>Renomear no catálogo/histórico (desmarque para vincular ou criar outro item)</span>
+        </label>
+      </div>
+
+      <div style="margin-bottom:10px">
+        <label style="font-size:.78rem;color:var(--muted);display:block">Categoria
+          <select id="ie-category" style="width:100%;margin-top:4px">
+            <option value="Geral">Geral</option>
+            <option value="Mercearia">Mercearia</option>
+            <option value="Laticínios">Laticínios</option>
+            <option value="Hortifrúti">Hortifrúti</option>
+            <option value="Açougue">Açougue</option>
+            <option value="Padaria">Padaria</option>
+            <option value="Bebidas">Bebidas</option>
+            <option value="Limpeza">Limpeza</option>
+            <option value="Higiene">Higiene</option>
+            <option value="Congelados">Congelados</option>
+            <option value="Pet">Pet</option>
+          </select>
+        </label>
+      </div>
+
+      <div class="grid-2" style="margin-bottom:10px">
+        <label id="ie-qty-wrap" style="font-size:.78rem;color:var(--muted);display:block">Quantidade
+          <div class="qty-stepper">
+            <button type="button" onclick="stepIeQty(-1)">−</button>
+            <input id="ie-qty" type="number" step="any" min="0.01" inputmode="decimal" oninput="onIePriceCalc('qty')">
+            <button type="button" onclick="stepIeQty(1)">+</button>
+          </div>
+        </label>
+        <label style="font-size:.78rem;color:var(--muted);display:block">Unidade
+          <select id="ie-unit" style="width:100%;margin-top:4px">
+            <option value="un">un</option>
+            <option value="kg">kg</option>
+            <option value="g">g</option>
+            <option value="L">L</option>
+            <option value="ml">ml</option>
+            <option value="pct">pct</option>
+          </select>
+        </label>
+      </div>
+
+      <div style="margin-bottom:10px">
+        <label style="font-size:.78rem;color:var(--muted);display:block">Tamanho da embalagem (opcional — padrão 1)
+          <input id="ie-pack" type="number" step="any" min="0.01" inputmode="decimal" value="1" style="width:100%;margin-top:4px">
+        </label>
+      </div>
+
+      <div id="ie-price-section" class="grid-2 hidden" style="margin-bottom:10px">
+        <label style="font-size:.78rem;color:var(--muted);display:block">Preço unitário (R$)
+          <input id="ie-unit-price" type="number" step="0.01" min="0" inputmode="decimal" style="width:100%;margin-top:4px;font-weight:700" oninput="onIePriceCalc('unit')">
+        </label>
+        <label style="font-size:.78rem;color:var(--muted);display:block">Preço total (R$)
+          <input id="ie-total-price" type="number" step="0.01" min="0" inputmode="decimal" style="width:100%;margin-top:4px;font-weight:700" oninput="onIePriceCalc('total')">
+        </label>
+      </div>
+
+      <div style="margin-bottom:10px">
+        <label style="font-size:.78rem;color:var(--muted);display:block">Descrição / Observação
+          <input id="ie-note" placeholder="Ex: marca, concentrado, 12x30m..." style="width:100%;margin-top:4px">
+        </label>
+      </div>
+
+      <details id="ie-alias-details" style="margin-bottom:10px;background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:8px 10px;font-size:.8rem">
+        <summary style="cursor:pointer;font-weight:600;color:var(--muted)">🏷️ Aliases / sinônimos de nota fiscal</summary>
+        <div id="ie-alias-existing" style="margin-top:8px;display:flex;flex-wrap:wrap;gap:6px"></div>
+        <div id="ie-alias-add-wrap" style="margin-top:8px">
+          <input id="ie-alias-add" placeholder="Adicionar sinônimo/alias (ex: PAP HIG NEVE 12X30)" style="width:100%;font-size:.82rem">
+        </div>
+      </details>
+
+      <div class="row" style="justify-content:flex-end;gap:8px;margin-top:12px">
+        <button type="button" onclick="closeModal('item-edit-modal')">Cancelar</button>
+        <button type="button" class="primary" id="ie-save-btn" onclick="saveItemEdit()">💾 Salvar Alterações</button>
       </div>
     </div>
   </div>
@@ -967,6 +1070,8 @@
       editingItem: null,
       editingItemIsEdit: false,
       editingStoreId: null,
+      currentTripDetail: null,
+      itemEdit: null,
       priceMode: 'unit',
       lastWeightDriver: 'total',
       compareMode: 'rolls',
@@ -1251,8 +1356,8 @@
             </div>
             <div class="item-price-col">
               ${it.checked
-                ? `<button type="button" class="price-tap" onclick="openCheckModal('${esc(it.id)}', true)" title="Clique para editar">${fmtBRL(it.paid_total_price)}</button>${diffBadge}<div class="row" style="gap:4px"><button class="sm" onclick="openCheckModal('${esc(it.id)}', true)" title="Editar item no carrinho">✏️</button><button class="sm danger" onclick="deleteItem('${esc(it.id)}')" title="Remover">🗑️</button></div>`
-                : `<button class="sm" onclick="openCheckModal('${esc(it.id)}', false)">R$ Preço</button><button class="sm danger" onclick="deleteItem('${esc(it.id)}')" title="Remover">🗑️</button>`}
+                ? `<button type="button" class="price-tap" onclick="openCheckModal('${esc(it.id)}', true)" title="Clique para ajustar preço/balança">${fmtBRL(it.paid_total_price)}</button>${diffBadge}<div class="row" style="gap:4px"><button class="sm" type="button" onclick="openItemEditModal('list', '${esc(it.id)}')" title="Editar item, nome, alias e detalhes">✏️</button><button class="sm danger" type="button" onclick="deleteItem('${esc(it.id)}')" title="Remover">🗑️</button></div>`
+                : `<button class="sm" type="button" onclick="openCheckModal('${esc(it.id)}', false)">R$ Preço</button><div class="row" style="gap:4px"><button class="sm" type="button" onclick="openItemEditModal('list', '${esc(it.id)}')" title="Editar item, nome, qtde e alias">✏️</button><button class="sm danger" type="button" onclick="deleteItem('${esc(it.id)}')" title="Remover">🗑️</button></div>`}
             </div>
           </div>
         `;
@@ -1672,6 +1777,7 @@
               <div class="item-sub">${dur}${best ? ' · ' + best : ''}${ann ? '<br>' + ann : ''}</div>
             </div>
             <div class="row">
+              <button class="sm" type="button" onclick="openItemEditModal('catalog', '${esc(c.id)}')" title="Editar item e aliases">✏️</button>
               <button class="sm" onclick="openItemHistory('${esc(c.id)}')">📈</button>
               <button class="sm primary" onclick="addSingleToList('${esc(c.name)}','${esc(c.default_unit)}',${c.default_pack_size || 1})">+ Lista</button>
             </div>
@@ -1724,6 +1830,7 @@
     async function openTripDetail(tripId) {
       try {
         const res = await api('trips/' + encodeURIComponent(tripId), {method: 'GET'});
+        state.currentTripDetail = res;
         const t = res.trip || {};
         document.getElementById('tm-title').textContent = `🧾 ${t.store_name || 'Compra'}`;
         const badge = document.getElementById('tm-nfce-badge');
@@ -1743,9 +1850,11 @@
                 <div style="font-size:.75rem;color:var(--muted)">${it.qty}${packTxt} × ${fmtBRL(it.unit_price)} (${fmtBRL(it.normalized_price)}/${esc(it.normalized_base)})</div>
                 ${noteTxt}
               </div>
-              <div class="row" style="gap:6px;flex:0 0 auto">
+              <div class="row" style="gap:5px;flex:0 0 auto">
                 <strong>${fmtBRL(it.total_price)}</strong>
+                <button class="sm" type="button" onclick="openItemEditModal('trip', '${esc(it.id)}')" title="Editar item comprado">✏️</button>
                 <button class="sm" type="button" onclick="openItemHistory('${esc(it.item_id)}')" title="Histórico de preço">📈</button>
+                <button class="sm danger" type="button" onclick="deleteTripItem('${esc(t.id)}','${esc(it.id)}','${esc(it.item_name)}')" title="Remover item da compra">🗑️</button>
               </div>
             </div>`;
         }).join('') : '<div style="color:var(--muted);font-size:.85rem">Nenhum item registrado nesta compra.</div>';
@@ -1771,6 +1880,322 @@
     function openNFCeModalForTrip(tripId, tripObj) {
       closeModal('trip-modal');
       openNFCeModal(tripId, tripObj);
+    }
+
+    async function deleteTripItem(tripId, histId, itemName) {
+      if (!confirm(`Remover "${itemName || 'este item'}" desta compra?`)) return;
+      try {
+        const res = await api(`trips/${encodeURIComponent(tripId)}/items/${encodeURIComponent(histId)}`, { method: 'DELETE' });
+        if (res.trip_deleted) {
+          closeModal('trip-modal');
+          toast('Último item removido — compra excluída.');
+        } else {
+          toast('Item removido da compra!');
+          await openTripDetail(tripId);
+        }
+        await refreshAll();
+      } catch (e) { toast(e.message); }
+    }
+
+    function openItemEditModal(mode, refId) {
+      const cat = (state.dash?.catalog || []).slice().sort((a, b) => (a.name || '').localeCompare(b.name || '', 'pt-BR'));
+      let title = '✏️ Editar Item';
+      let origItemId = '';
+      let selItemId = '';
+      let name = '';
+      let category = 'Geral';
+      let qty = 1;
+      let unit = 'un';
+      let pack = 1;
+      let unitPrice = 0;
+      let totalPrice = 0;
+      let note = '';
+      let showPrice = false;
+      let showQty = true;
+      let showCatSelect = true;
+      let rawDesc = '';
+      let saveAlias = true;
+      let tripId = '';
+
+      if (mode === 'list') {
+        const it = (state.dash?.active_list || []).find(x => x.id === refId);
+        if (!it) return;
+        title = it.checked ? '✏️ Editar Item no Carrinho' : '✏️ Editar Item da Lista';
+        origItemId = it.item_id || '';
+        selItemId = origItemId;
+        name = it.name || '';
+        category = it.category || 'Geral';
+        qty = it.planned_qty || 1;
+        unit = it.unit || 'un';
+        pack = it.pack_size || 1;
+        unitPrice = it.paid_unit_price || 0;
+        totalPrice = it.paid_total_price || (qty * unitPrice);
+        note = it.note || '';
+        showPrice = Boolean(it.checked);
+      } else if (mode === 'trip') {
+        const res = state.currentTripDetail;
+        const it = (res?.items || []).find(x => x.id === refId);
+        if (!it) return;
+        tripId = res.trip?.id || '';
+        title = '✏️ Editar Item Comprado';
+        origItemId = it.item_id || '';
+        selItemId = origItemId;
+        name = it.item_name || '';
+        const catHit = cat.find(c => c.id === origItemId);
+        category = catHit?.category || 'Geral';
+        qty = it.qty || 1;
+        unit = it.unit || 'un';
+        pack = it.pack_size || 1;
+        unitPrice = it.unit_price || 0;
+        totalPrice = it.total_price || (qty * unitPrice);
+        note = it.note || '';
+        showPrice = true;
+      } else if (mode === 'nfce') {
+        const it = state.nfceReview?.items?.[refId];
+        if (!it) return;
+        title = '✏️ Editar Item da Nota';
+        origItemId = it.item_id || '';
+        selItemId = origItemId || '__new__';
+        const catHit = cat.find(c => c.id === origItemId);
+        name = origItemId ? (catHit?.name || it.new_name || '') : (it.new_name || it.raw_desc || '');
+        category = it.category || catHit?.category || 'Geral';
+        qty = it.qty || 1;
+        unit = it.unit || 'un';
+        pack = 1;
+        unitPrice = it.unit_price || 0;
+        totalPrice = it.total_price || (qty * unitPrice);
+        note = it.note || '';
+        rawDesc = it.raw_desc || '';
+        saveAlias = it.save_alias !== false;
+        showPrice = true;
+      } else if (mode === 'catalog') {
+        const c = cat.find(x => x.id === refId);
+        if (!c) return;
+        title = '✏️ Editar Item do Catálogo';
+        origItemId = c.id;
+        selItemId = c.id;
+        name = c.name || '';
+        category = c.category || 'Geral';
+        unit = c.default_unit || 'un';
+        pack = c.default_pack_size || 1;
+        note = c.default_note || '';
+        showQty = false;
+        showPrice = false;
+        showCatSelect = false;
+      } else {
+        return;
+      }
+
+      state.itemEdit = { mode, refId, tripId, origItemId, rawDesc, lastPriceDriver: 'unit' };
+      document.getElementById('ie-title').textContent = title;
+
+      const nfceBanner = document.getElementById('ie-nfce-banner');
+      nfceBanner.classList.toggle('hidden', mode !== 'nfce');
+      if (mode === 'nfce') {
+        document.getElementById('ie-nfce-raw').textContent = rawDesc;
+        document.getElementById('ie-save-alias').checked = saveAlias;
+      }
+
+      const catWrap = document.getElementById('ie-catalog-wrap');
+      catWrap.classList.toggle('hidden', !showCatSelect);
+      const selEl = document.getElementById('ie-catalog-select');
+      const curOption = origItemId ? '' : '';
+      selEl.innerHTML = `<option value="__new__">✨ Criar novo item</option>` +
+        cat.map(c => `<option value="${esc(c.id)}" ${selItemId === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('');
+      if (selItemId && selItemId !== '__new__') selEl.value = selItemId;
+      else selEl.value = '__new__';
+
+      document.getElementById('ie-name').value = name;
+      const catSel = document.getElementById('ie-category');
+      if (!Array.from(catSel.options).some(o => o.value === category)) {
+        const opt = document.createElement('option');
+        opt.value = category; opt.textContent = category;
+        catSel.appendChild(opt);
+      }
+      catSel.value = category || 'Geral';
+
+      document.getElementById('ie-qty-wrap').classList.toggle('hidden', !showQty);
+      document.getElementById('ie-qty').value = qty;
+      const unitSel = document.getElementById('ie-unit');
+      const normU = (unit || 'un').toLowerCase() === 'l' ? 'L' : (unit || 'un');
+      unitSel.value = Array.from(unitSel.options).some(o => o.value === normU) ? normU : 'un';
+      document.getElementById('ie-pack').value = pack || 1;
+
+      const pSec = document.getElementById('ie-price-section');
+      pSec.classList.toggle('hidden', !showPrice);
+      document.getElementById('ie-unit-price').value = showPrice && unitPrice > 0 ? Number(unitPrice).toFixed(2) : (showPrice ? '0.00' : '');
+      document.getElementById('ie-total-price').value = showPrice && totalPrice > 0 ? Number(totalPrice).toFixed(2) : (showPrice ? '0.00' : '');
+      document.getElementById('ie-note').value = note;
+      document.getElementById('ie-alias-add').value = '';
+
+      const aliasDetails = document.getElementById('ie-alias-details');
+      aliasDetails.classList.toggle('hidden', mode === 'nfce');
+      document.getElementById('ie-rename-catalog').checked = true;
+      updateItemEditRenameVisibility();
+      renderItemEditAliases(selItemId);
+      openModal('item-edit-modal');
+    }
+
+    function updateItemEditRenameVisibility() {
+      const ie = state.itemEdit;
+      const wrap = document.getElementById('ie-rename-wrap');
+      if (!ie || !wrap) return;
+      const selVal = document.getElementById('ie-catalog-select').value;
+      const show = (ie.mode === 'list' || ie.mode === 'trip') && selVal !== '__new__' && selVal === ie.origItemId;
+      wrap.classList.toggle('hidden', !show);
+    }
+
+    function onItemEditCatalogChange() {
+      const ie = state.itemEdit;
+      if (!ie) return;
+      const selVal = document.getElementById('ie-catalog-select').value;
+      if (selVal !== '__new__') {
+        const hit = (state.dash?.catalog || []).find(c => c.id === selVal);
+        if (hit) {
+          document.getElementById('ie-name').value = hit.name || '';
+          const catSel = document.getElementById('ie-category');
+          if (hit.category && Array.from(catSel.options).some(o => o.value === hit.category)) catSel.value = hit.category;
+          const unitSel = document.getElementById('ie-unit');
+          const normU = (hit.default_unit || 'un').toLowerCase() === 'l' ? 'L' : (hit.default_unit || 'un');
+          if (Array.from(unitSel.options).some(o => o.value === normU)) unitSel.value = normU;
+        }
+      } else if (ie.mode === 'nfce' && ie.rawDesc) {
+        const curIt = state.nfceReview?.items?.[ie.refId];
+        document.getElementById('ie-name').value = curIt?.new_name || ie.rawDesc;
+      }
+      updateItemEditRenameVisibility();
+      renderItemEditAliases(selVal);
+    }
+
+    function renderItemEditAliases(itemId) {
+      const box = document.getElementById('ie-alias-existing');
+      if (!box) return;
+      if (!itemId || itemId === '__new__') {
+        box.innerHTML = '<span style="color:var(--muted)">Salve o item primeiro para gerenciar aliases.</span>';
+        return;
+      }
+      const list = (state.dash?.aliases || []).filter(a => a.item_id === itemId);
+      box.innerHTML = list.length
+        ? list.map(a => `<span class="pill blue" style="padding:3px 8px;gap:5px">${esc(a.raw_desc_norm)} <button type="button" style="background:transparent;border:none;color:inherit;padding:0;font-size:.82rem;cursor:pointer" onclick="deleteAlias('${esc(a.id)}')" title="Remover alias">✕</button></span>`).join('')
+        : '<span style="color:var(--muted)">Nenhum alias salvo para este item.</span>';
+    }
+
+    async function deleteAlias(aliasId) {
+      try {
+        const res = await api('aliases/' + encodeURIComponent(aliasId), { method: 'DELETE' });
+        if (state.dash) state.dash.aliases = res.aliases || [];
+        renderItemEditAliases(document.getElementById('ie-catalog-select').value);
+        toast('Alias removido.');
+      } catch (e) { toast(e.message); }
+    }
+
+    function stepIeQty(delta) {
+      const inp = document.getElementById('ie-qty');
+      const cur = parseFloat(inp.value) || 1;
+      inp.value = Math.max(0.01, Math.round((cur + delta) * 100) / 100);
+      onIePriceCalc('qty');
+    }
+
+    function onIePriceCalc(driver) {
+      const ie = state.itemEdit;
+      if (!ie || document.getElementById('ie-price-section').classList.contains('hidden')) return;
+      const qty = parseFloat(document.getElementById('ie-qty').value) || 0;
+      const upEl = document.getElementById('ie-unit-price');
+      const totEl = document.getElementById('ie-total-price');
+      if (driver === 'unit') {
+        ie.lastPriceDriver = 'unit';
+        const up = parseFloat(upEl.value) || 0;
+        if (qty > 0) totEl.value = (qty * up).toFixed(2);
+      } else if (driver === 'total') {
+        ie.lastPriceDriver = 'total';
+        const tot = parseFloat(totEl.value) || 0;
+        if (qty > 0) upEl.value = (tot / qty).toFixed(2);
+      } else if (driver === 'qty' && qty > 0) {
+        if (ie.lastPriceDriver === 'total') {
+          const tot = parseFloat(totEl.value) || 0;
+          if (tot > 0) upEl.value = (tot / qty).toFixed(2);
+        } else {
+          const up = parseFloat(upEl.value) || 0;
+          totEl.value = (qty * up).toFixed(2);
+        }
+      }
+    }
+
+    async function saveItemEdit() {
+      const ie = state.itemEdit;
+      if (!ie) return;
+      const selVal = document.getElementById('ie-catalog-select').value;
+      const name = (document.getElementById('ie-name').value || '').trim();
+      const category = document.getElementById('ie-category').value || 'Geral';
+      const qty = Math.max(0.01, parseFloat(document.getElementById('ie-qty').value) || 1);
+      const unit = document.getElementById('ie-unit').value || 'un';
+      const pack = Math.max(0.01, parseFloat(document.getElementById('ie-pack').value) || 1);
+      const note = (document.getElementById('ie-note').value || '').trim();
+      const aliasText = (document.getElementById('ie-alias-add').value || '').trim();
+      const showPrice = !document.getElementById('ie-price-section').classList.contains('hidden');
+      const unitPrice = showPrice ? Math.max(0, parseFloat(document.getElementById('ie-unit-price').value) || 0) : 0;
+      const totalPrice = showPrice ? Math.max(0, parseFloat(document.getElementById('ie-total-price').value) || 0) : 0;
+      const renameCatalog = Boolean(document.getElementById('ie-rename-catalog').checked);
+
+      if (!name) { toast('Informe o nome do item.'); return; }
+
+      if (ie.mode === 'nfce') {
+        const rv = state.nfceReview;
+        const item = rv?.items?.[ie.refId];
+        if (!item) return;
+        const oldTot = Number(item.total_price || 0);
+        item.item_id = selVal === '__new__' ? '' : selVal;
+        item.new_name = name;
+        item.category = category;
+        item.qty = qty;
+        item.unit = unit;
+        item.unit_price = unitPrice;
+        item.total_price = totalPrice;
+        item.note = note;
+        item.save_alias = Boolean(document.getElementById('ie-save-alias').checked);
+        if (Math.abs(totalPrice - oldTot) > 0.001 && rv.data?.totals) {
+          rv.itemsEdited = true;
+          const sum = rv.items.filter(x => x.include).reduce((s, x) => s + Number(x.total_price || 0), 0);
+          rv.data.totals.nfce_total = Math.round(sum * 100) / 100;
+        }
+        closeModal('item-edit-modal');
+        renderNFCeReview();
+        toast('Item da nota atualizado!');
+        return;
+      }
+
+      const btn = document.getElementById('ie-save-btn');
+      const oldTxt = btn.textContent;
+      btn.disabled = true; btn.textContent = 'Salvando...';
+      try {
+        if (ie.mode === 'list') {
+          const payload = { item_id: selVal, name, rename_catalog: renameCatalog, category, planned_qty: qty, unit, pack_size: pack, note, alias_text: aliasText };
+          if (showPrice) { payload.paid_unit_price = unitPrice; payload.paid_total_price = totalPrice; }
+          await api('list/items/' + encodeURIComponent(ie.refId), { method: 'PATCH', body: JSON.stringify(payload) });
+          closeModal('item-edit-modal');
+          toast('Item da lista atualizado!');
+          await refreshAll();
+        } else if (ie.mode === 'trip') {
+          const payload = { item_id: selVal, name, rename_catalog: renameCatalog, category, qty, unit, pack_size: pack, unit_price: unitPrice, total_price: totalPrice, note, alias_text: aliasText };
+          await api(`trips/${encodeURIComponent(ie.tripId)}/items/${encodeURIComponent(ie.refId)}`, { method: 'PATCH', body: JSON.stringify(payload) });
+          closeModal('item-edit-modal');
+          toast('Item da compra atualizado!');
+          await refreshAll();
+          await openTripDetail(ie.tripId);
+        } else if (ie.mode === 'catalog') {
+          await api('catalog/' + encodeURIComponent(ie.refId), {
+            method: 'PATCH',
+            body: JSON.stringify({ name, category, default_unit: unit, default_pack_size: pack, default_note: note, alias_text: aliasText })
+          });
+          closeModal('item-edit-modal');
+          toast('Catálogo atualizado!');
+          await refreshAll();
+        }
+      } catch (e) {
+        toast(e.message);
+      } finally {
+        btn.disabled = false; btn.textContent = oldTxt;
+      }
     }
 
     function renderFamily() {
@@ -2833,7 +3258,8 @@
             <div class="row" style="margin-top:6px;gap:6px">
               <select style="flex:1;min-width:130px;padding:6px 8px;font-size:.78rem" onchange="onNFCeItemTarget(${i}, this.value)">${opts}</select>
               <input id="nfce-newname-${i}" class="${it.item_id ? 'hidden' : ''}" value="${esc(it.new_name)}" placeholder="Nome no app" style="flex:1;min-width:120px;padding:6px 8px;font-size:.78rem" oninput="state.nfceReview.items[${i}].new_name=this.value">
-              <input value="${esc(it.note)}" placeholder="Detalhes (opc.)" style="flex:1;min-width:120px;padding:6px 8px;font-size:.78rem" oninput="state.nfceReview.items[${i}].note=this.value">
+              <input value="${esc(it.note)}" placeholder="Detalhes (opc.)" style="flex:1;min-width:110px;padding:6px 8px;font-size:.78rem" oninput="state.nfceReview.items[${i}].note=this.value">
+              <button class="sm" type="button" onclick="openItemEditModal('nfce', ${i})" title="Editar item da nota">✏️ Editar</button>
             </div>
           </div>`;
       }).join('');

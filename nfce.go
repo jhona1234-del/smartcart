@@ -65,23 +65,23 @@ type NFCeParsedReceipt struct {
 }
 
 type NFCeReconciledItem struct {
-	Index            int     `json:"index"`
-	RawDesc          string  `json:"raw_desc"`
-	RawDescNorm      string  `json:"raw_desc_norm"`
-	RawCode          string  `json:"raw_code"`
-	Qty              float64 `json:"qty"`
-	Unit             string  `json:"unit"`
-	UnitPrice        float64 `json:"unit_price"`
-	TotalPrice       float64 `json:"total_price"`
-	ExtractedNote    string  `json:"extracted_note"`
-	MatchStatus      string  `json:"match_status"` // ok, diff, on_list_unchecked, new_in_nfce
-	MatchMethod      string  `json:"match_method"` // alias, semantic, gemini, new
-	MatchScore       float64 `json:"match_score"`
-	MatchedItemID    string  `json:"matched_item_id"`
-	MatchedItemName  string  `json:"matched_item_name"`
-	MatchedListID    string  `json:"matched_list_id"`
-	AppQty           float64 `json:"app_qty"`
-	AppUnitPrice     float64 `json:"app_unit_price"`
+	Index             int     `json:"index"`
+	RawDesc           string  `json:"raw_desc"`
+	RawDescNorm       string  `json:"raw_desc_norm"`
+	RawCode           string  `json:"raw_code"`
+	Qty               float64 `json:"qty"`
+	Unit              string  `json:"unit"`
+	UnitPrice         float64 `json:"unit_price"`
+	TotalPrice        float64 `json:"total_price"`
+	ExtractedNote     string  `json:"extracted_note"`
+	MatchStatus       string  `json:"match_status"` // ok, diff, on_list_unchecked, new_in_nfce
+	MatchMethod       string  `json:"match_method"` // alias, semantic, gemini, new
+	MatchScore        float64 `json:"match_score"`
+	MatchedItemID     string  `json:"matched_item_id"`
+	MatchedItemName   string  `json:"matched_item_name"`
+	MatchedListID     string  `json:"matched_list_id"`
+	AppQty            float64 `json:"app_qty"`
+	AppUnitPrice      float64 `json:"app_unit_price"`
 	AppTotalPrice     float64 `json:"app_total_price"`
 	AppNote           string  `json:"app_note"`
 	SuggestedNewName  string  `json:"suggested_new_name"`
@@ -636,7 +636,9 @@ func parseNFCeHTML(htmlStr, sourceURL string) (NFCeParsedReceipt, error) {
 
 	// Store name
 	for _, matcher := range []func(*html.Node) bool{
-		func(n *html.Node) bool { return n.Type == html.ElementNode && strings.EqualFold(getAttr(n, "id"), "u20") },
+		func(n *html.Node) bool {
+			return n.Type == html.ElementNode && strings.EqualFold(getAttr(n, "id"), "u20")
+		},
 		func(n *html.Node) bool { return hasClass(n, "txtTopo") },
 		func(n *html.Node) bool { return hasClass(n, "NFCCabecalho_SubTitulo") },
 	} {
