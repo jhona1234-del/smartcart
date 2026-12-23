@@ -506,12 +506,20 @@
           </div>
         </div>
         <div id="public-url-wrap" class="hidden" style="margin-top:10px;padding:10px;border-radius:10px;background:var(--surface-2);border:1px solid var(--border)">
-          <div style="font-size:.75rem;color:var(--muted);margin-bottom:4px">🌐 Acesso externo (rua / celular fora do HA)</div>
+          <div style="font-size:.75rem;color:var(--muted);margin-bottom:4px">🌐 Acesso externo (rua / celular fora do Home Assistant)</div>
           <div id="fam-public-url" style="font-size:.82rem;word-break:break-all;margin-bottom:8px;color:var(--blue)"></div>
           <div class="row">
             <button class="sm" id="copy-url-btn" onclick="copyPublicURL()">📋 Copiar Link</button>
-            <button class="sm primary" id="notify-herbie-btn" type="button" onclick="notifyHerbieLink()">📨 Avisar no Herbie</button>
-            <a id="open-url-link" target="_blank" rel="noopener" style="text-decoration:none"><button class="sm blue" type="button">🌐 Abrir</button></a>
+            <button class="sm primary hidden" id="notify-herbie-btn" type="button" onclick="notifyHerbieLink()">📨 Avisar no IABoT</button>
+            <a id="open-url-link" target="_blank" rel="noopener" style="text-decoration:none"><button class="sm blue" type="button">🌐 Abrir Site ↗</button></a>
+          </div>
+        </div>
+        <div id="site-share-wrap" class="hidden" style="margin-top:10px;padding:10px;border-radius:10px;background:var(--surface-2);border:1px solid var(--border)">
+          <div style="font-size:.82rem;font-weight:700;margin-bottom:4px">📲 App &amp; Convite Rápido da Família</div>
+          <div id="site-install-status" style="font-size:.78rem;color:var(--muted);margin-bottom:8px"></div>
+          <div class="row">
+            <button class="sm primary hidden" id="site-install-btn" type="button" onclick="triggerInstallApp()">📲 Instalar como App</button>
+            <button class="sm blue" type="button" onclick="shareHouseholdInvite()">📤 Compartilhar Convite</button>
           </div>
         </div>
         <div id="pending-reqs-wrap" class="hidden" style="margin-top:10px">
@@ -733,6 +741,9 @@
             <button class="blue sm" type="button" onclick="parseNFCeFromText()">🔍 Ler Texto</button>
           </div>
         </details>
+        <div id="nfce-gemini-hint" class="hidden" style="margin-top:10px;padding:9px 11px;border-radius:10px;background:var(--blue-soft);border:1px solid rgba(56,189,248,.4);font-size:.8rem">
+          ✨ Quer ler a foto do cupom com IA? <button class="sm blue" type="button" style="margin-left:6px" onclick="goConfigureGemini()">Configurar chave Gemini</button>
+        </div>
         <div id="nfce-scan-status" style="margin-top:8px;font-size:.82rem;color:var(--amber)"></div>
         <div class="row" style="justify-content:flex-end;margin-top:10px">
           <button type="button" onclick="closeNFCeModal()">Fechar</button>
@@ -848,7 +859,19 @@
           <button type="button" class="sm" id="fb-kind-idea" onclick="setFeedbackKind('idea')">💡 Melhoria / Ideia</button>
         </div>
         <textarea id="fb-message" rows="3" maxlength="2000" placeholder="Descreva o que aconteceu ou sua sugestão de melhoria..." style="width:100%;margin-bottom:8px;font-size:.86rem"></textarea>
-        <input id="fb-contact" maxlength="120" placeholder="Contato opcional (e-mail, Telegram ou WhatsApp)" style="width:100%;margin-bottom:10px;font-size:.84rem">
+        <input id="fb-contact" maxlength="120" placeholder="Contato opcional (e-mail, Telegram ou WhatsApp)" style="width:100%;margin-bottom:8px;font-size:.84rem">
+        <div style="margin-bottom:8px">
+          <label class="sm" style="display:inline-flex;align-items:center;gap:6px;background:var(--surface-2);border:1px solid var(--border);border-radius:8px;padding:6px 10px;font-size:.78rem;font-weight:600;cursor:pointer">
+            📎 Anexar print / imagem (até 3)
+            <input id="fb-files-input" type="file" accept="image/*" multiple style="display:none" onchange="handleFeedbackFiles(event)">
+          </label>
+          <span style="font-size:.72rem;color:var(--muted);margin-left:6px">ou cole (Ctrl+V)</span>
+          <div id="fb-images-preview" class="row" style="margin-top:8px;gap:8px"></div>
+        </div>
+        <label id="fb-include-diag-wrap" style="display:flex;gap:8px;align-items:flex-start;font-size:.76rem;color:var(--muted);margin-bottom:10px">
+          <input type="checkbox" id="fb-include-diag" checked style="width:16px;height:16px;flex:0 0 auto">
+          <span>Incluir logs técnicos e auditoria recente para ajudar a reproduzir o problema (<span id="fb-diag-count">0</span> eventos capturados; sem senhas nem tokens).</span>
+        </label>
         <div class="row" style="justify-content:space-between;gap:6px">
           <a href="https://github.com/jhona1234-del/smartcart/issues/new" target="_blank" rel="noopener noreferrer" style="text-decoration:none">
             <button type="button" class="sm">🐙 Abrir Issue ↗</button>
@@ -858,6 +881,18 @@
       </div>
       <div class="row" style="justify-content:flex-end;margin-top:12px">
         <button type="button" onclick="closeModal('about-modal')">Fechar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Detalhe do Feedback (admin) -->
+  <div class="modal-backdrop" id="feedback-detail-modal" onclick="if(event.target===this)closeModal('feedback-detail-modal')">
+    <div class="modal wide">
+      <h3 id="fd-title">Relato</h3>
+      <div id="fd-body" style="font-size:.84rem"></div>
+      <div class="row" style="justify-content:space-between;margin-top:12px">
+        <button type="button" class="sm" id="fd-copy-btn" onclick="copyFeedbackDiagnostics()">📋 Copiar Diagnóstico JSON</button>
+        <button type="button" onclick="closeModal('feedback-detail-modal')">Fechar</button>
       </div>
     </div>
   </div>
@@ -893,6 +928,35 @@
     const QUEUE_KEY = 'smartcart_offline_queue_v1';
     const CACHE_KEY = 'smartcart_dashboard_cache_v1';
 
+    // --- Diagnóstico leve (buffer circular, sem senhas/tokens) ---
+    const diagState = { events: [] };
+    function redactSecrets(s) {
+      return String(s == null ? '' : s)
+        .replace(/AIza[0-9A-Za-z_-]{16,}/g, '[REDACTED]')
+        .replace(/Bearer\s+[A-Za-z0-9._~+\/=-]+/gi, 'Bearer [REDACTED]')
+        .replace(/(token|password|senha|key)=([^&\s]+)/gi, '$1=[REDACTED]');
+    }
+    function diagLog(t, data) {
+      diagState.events.push(Object.assign({ ts: new Date().toISOString(), t }, data || {}));
+      if (diagState.events.length > 40) diagState.events.shift();
+    }
+    window.addEventListener('error', (e) => {
+      diagLog('js_error', { msg: redactSecrets(e.message), src: String(e.filename || '').split('/').pop(), line: e.lineno, col: e.colno, stack: redactSecrets(((e.error && e.error.stack) || '').slice(0, 600)) });
+    });
+    window.addEventListener('unhandledrejection', (e) => {
+      diagLog('js_error', { kind: 'unhandledrejection', msg: redactSecrets((e.reason && e.reason.message) || e.reason) });
+    });
+    ['error', 'warn'].forEach((lvl) => {
+      const orig = console[lvl].bind(console);
+      console[lvl] = (...args) => {
+        try {
+          const txt = args.map((x) => typeof x === 'string' ? x : ((x && x.message) || JSON.stringify(x))).join(' ').slice(0, 400);
+          diagLog('console_' + lvl, { msg: redactSecrets(txt) });
+        } catch (_) {}
+        orig(...args);
+      };
+    });
+
     let state = {
       me: null,
       dash: null,
@@ -914,7 +978,8 @@
       qrStream: null,
       qrRaf: null,
       qrActive: false,
-      feedbackKind: 'bug'
+      feedbackKind: 'bug',
+      feedbackImages: []
     };
 
     function fmtBRL(v) {
@@ -935,8 +1000,20 @@
       const headers = Object.assign({'Content-Type': 'application/json'}, opts.headers || {});
       const tok = localStorage.getItem('smartcart_token');
       if (tok && !headers['Authorization']) headers['Authorization'] = 'Bearer ' + tok;
-      const res = await fetch(API_BASE + 'api/v1/' + path, Object.assign({}, opts, {headers, credentials: 'same-origin'}));
+      const t0 = performance.now();
+      const method = String(opts.method || 'GET').toUpperCase();
+      const cleanPath = String(path).split('?')[0];
+      let res;
+      try {
+        res = await fetch(API_BASE + 'api/v1/' + path, Object.assign({}, opts, {headers, credentials: 'same-origin'}));
+      } catch (netErr) {
+        diagLog('api', { method, path: cleanPath, status: 0, ms: Math.round(performance.now() - t0), error: redactSecrets(netErr && netErr.message) });
+        throw netErr;
+      }
       const data = await res.json().catch(() => ({}));
+      const apiEvt = { method, path: cleanPath, status: res.status, ms: Math.round(performance.now() - t0) };
+      if (!res.ok) apiEvt.error = redactSecrets(data.error || '');
+      diagLog('api', apiEvt);
       if (!res.ok) throw new Error(data.error || ('Erro HTTP ' + res.status));
       return data;
     }
@@ -1094,6 +1171,7 @@
 
     function switchTab(tab) {
       state.tab = tab;
+      diagLog('nav', { tab });
       ['list', 'forecast', 'analytics', 'family'].forEach(t => {
         document.getElementById('tab-' + t).classList.toggle('hidden', t !== tab);
       });
@@ -1712,7 +1790,21 @@
         document.getElementById('open-url-link').href = pubUrl;
       }
       const herbieBtn = document.getElementById('notify-herbie-btn');
-      if (herbieBtn) herbieBtn.classList.toggle('hidden', !me.herbie_notify_enabled);
+      if (herbieBtn) {
+        herbieBtn.classList.toggle('hidden', !(me.is_addon_ingress && me.iabot_available && me.herbie_notify_enabled));
+        herbieBtn.textContent = `📨 Avisar no ${me.iabot_name || 'IABoT'}`;
+      }
+      // Link externo/"abrir site" só no add-on; no site/PWA vira card de app & convite
+      document.getElementById('public-url-wrap').classList.toggle('hidden', !(pubUrl && me.is_addon_ingress));
+      const siteWrap = document.getElementById('site-share-wrap');
+      if (siteWrap) {
+        siteWrap.classList.toggle('hidden', Boolean(me.is_addon_ingress));
+        const standalone = isStandaloneApp();
+        const stEl = document.getElementById('site-install-status');
+        if (stEl) stEl.textContent = standalone ? '✅ App instalado (tela cheia).' : '🌐 Você está no navegador. Instale para usar como app.';
+        const insBtn = document.getElementById('site-install-btn');
+        if (insBtn) insBtn.classList.toggle('hidden', standalone || !(deferredInstallPrompt || isIOSDevice()));
+      }
 
       // Chave IA Gemini individual por Casa
       const gBadge = document.getElementById('fam-gemini-badge');
@@ -1738,6 +1830,7 @@
         }
       }
       if (gOwnerWrap) gOwnerWrap.classList.toggle('hidden', u.role !== 'owner');
+      if (gStatus && u.role !== 'owner') gStatus.textContent += ' Peça ao responsável da Casa para configurar a chave.';
       if (gClearBtn) gClearBtn.classList.toggle('hidden', gSrc !== 'household');
 
       // Métricas anônimas apenas para o responsável da Casa Principal (instância)
@@ -1808,6 +1901,7 @@
 
     function openModal(id) {
       const el = document.getElementById(id);
+      diagLog('modal', { id });
       if (el) el.classList.add('open');
     }
     function closeModal(id) {
@@ -1828,6 +1922,10 @@
       const ideaBtn = document.getElementById('fb-kind-idea');
       if (bugBtn) bugBtn.className = 'sm' + (state.feedbackKind === 'bug' ? ' primary' : '');
       if (ideaBtn) ideaBtn.className = 'sm' + (state.feedbackKind === 'idea' ? ' primary' : '');
+      const dc = document.getElementById('fb-include-diag');
+      if (dc) dc.checked = state.feedbackKind === 'bug';
+      const dcount = document.getElementById('fb-diag-count');
+      if (dcount) dcount.textContent = String(diagState.events.length);
     }
 
     async function submitFeedback() {
@@ -1846,10 +1944,12 @@
       try {
         const res = await api('feedback', {
           method: 'POST',
-          body: JSON.stringify({ kind: state.feedbackKind || 'bug', message, contact, platform })
+          body: JSON.stringify(buildFeedbackPayload(message, contact, platform))
         });
         if (msgEl) msgEl.value = '';
         if (contactEl) contactEl.value = '';
+        state.feedbackImages = [];
+        renderFeedbackImages();
         closeModal('about-modal');
         toast(res.message || 'Feedback enviado! Obrigado.');
       } catch (e) {
@@ -1857,6 +1957,178 @@
       } finally {
         if (btn) { btn.disabled = false; btn.textContent = oldTxt; }
       }
+    }
+
+    function collectClientDiagnostics() {
+      const cs = getComputedStyle(document.documentElement);
+      const me = state.me || {};
+      const u = me.user || {};
+      const dash = state.dash || {};
+      const list = dash.active_list || [];
+      return {
+        captured_at: new Date().toISOString(),
+        url_path: location.pathname,
+        display_mode: isStandaloneApp() ? 'standalone_pwa' : (me.is_addon_ingress ? 'ha_ingress' : 'browser'),
+        user_agent: navigator.userAgent,
+        viewport: { w: window.innerWidth, h: window.innerHeight, dpr: window.devicePixelRatio },
+        safe_area: { top: cs.getPropertyValue('--hdr-pad-top').trim(), bottom: cs.getPropertyValue('--nav-pad-bottom').trim() },
+        online: navigator.onLine,
+        offline_queue_count: getQueue().length,
+        active_tab: state.tab,
+        open_modals: Array.from(document.querySelectorAll('.modal-backdrop.open')).map((m) => m.id),
+        user_context: { household_id: u.household_id, role: u.role, via_ingress: Boolean(u.via_ingress), gemini_source: me.gemini_source },
+        counts: { active_list: list.length, checked: list.filter((i) => i.checked).length, stores: (dash.stores || []).length, catalog: (dash.catalog || []).length },
+        events: diagState.events.slice()
+      };
+    }
+
+    function buildFeedbackPayload(message, contact, platform) {
+      const inc = Boolean(document.getElementById('fb-include-diag')?.checked);
+      const p = { kind: state.feedbackKind || 'bug', message, contact, platform, images: (state.feedbackImages || []).slice(), include_diagnostics: inc };
+      if (inc) p.diagnostics = collectClientDiagnostics();
+      return p;
+    }
+
+    function renderFeedbackImages() {
+      const el = document.getElementById('fb-images-preview');
+      if (!el) return;
+      el.innerHTML = (state.feedbackImages || []).map((src, i) => `
+        <div style="position:relative">
+          <img src="${src}" alt="print ${i + 1}" style="width:64px;height:64px;object-fit:cover;border-radius:8px;border:1px solid var(--border)">
+          <button type="button" class="sm danger" style="position:absolute;top:-6px;right:-6px;padding:0;width:20px;height:20px;border-radius:50%;font-size:.7rem" onclick="removeFeedbackImage(${i})">✕</button>
+        </div>`).join('');
+    }
+
+    function removeFeedbackImage(i) {
+      (state.feedbackImages || []).splice(i, 1);
+      renderFeedbackImages();
+    }
+
+    async function addFeedbackImageFile(file) {
+      if (!file || !/^image\//.test(file.type)) return;
+      if ((state.feedbackImages || []).length >= 3) { toast('Máximo de 3 imagens.'); return; }
+      try {
+        const url = URL.createObjectURL(file);
+        const img = new Image();
+        await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = url; });
+        const scale = Math.min(1, 1280 / Math.max(img.width, img.height));
+        const c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(img.width * scale));
+        c.height = Math.max(1, Math.round(img.height * scale));
+        const cx = c.getContext('2d');
+        cx.fillStyle = '#ffffff';
+        cx.fillRect(0, 0, c.width, c.height);
+        cx.drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(url);
+        state.feedbackImages.push(c.toDataURL('image/jpeg', 0.8));
+        renderFeedbackImages();
+      } catch (e) {
+        toast('Não foi possível ler a imagem.');
+      }
+    }
+
+    async function handleFeedbackFiles(ev) {
+      const files = Array.from(ev.target.files || []);
+      ev.target.value = '';
+      for (const f of files) await addFeedbackImageFile(f);
+    }
+
+    document.addEventListener('paste', (e) => {
+      const modal = document.getElementById('about-modal');
+      if (!modal || !modal.classList.contains('open')) return;
+      const items = Array.from((e.clipboardData && e.clipboardData.items) || []);
+      items.forEach((it) => {
+        if (it.kind === 'file' && /^image\//.test(it.type)) {
+          const f = it.getAsFile();
+          if (f) addFeedbackImageFile(f);
+        }
+      });
+    });
+
+    async function copyPlain(text) {
+      try {
+        if (navigator.clipboard && window.isSecureContext) {
+          await navigator.clipboard.writeText(text);
+          return true;
+        }
+      } catch {}
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.top = '-9999px';
+        document.body.appendChild(ta);
+        ta.select();
+        const ok = document.execCommand('copy');
+        document.body.removeChild(ta);
+        return ok;
+      } catch { return false; }
+    }
+
+    async function shareHouseholdInvite() {
+      const code = state.me?.invite_code || '';
+      const house = state.me?.user?.household_name || 'minha Casa';
+      const url = window.location.origin + API_BASE;
+      const text = `Entre na ${house} no SmartCart!\nLink: ${url}\nCrie sua conta e use o código de convite: ${code}`;
+      if (navigator.share) {
+        try { await navigator.share({ title: 'SmartCart', text }); return; } catch (e) { if (e && e.name === 'AbortError') return; }
+      }
+      toast((await copyPlain(text)) ? 'Convite copiado! Cole no WhatsApp ou Telegram.' : 'Não foi possível copiar o convite.');
+    }
+
+    function goConfigureGemini() {
+      closeNFCeModal();
+      switchTab('family');
+      setTimeout(() => {
+        const card = document.getElementById('gemini-house-card');
+        if (card) card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        const inp = document.getElementById('fam-gemini-input');
+        if (inp && !inp.closest('.hidden')) inp.focus();
+      }, 120);
+    }
+
+    async function openFeedbackDetail(id) {
+      try {
+        const f = await api('admin/feedback/' + encodeURIComponent(id), { method: 'GET' });
+        state.feedbackDetail = f;
+        const ico = f.kind === 'idea' ? '💡' : '🐛';
+        document.getElementById('fd-title').textContent = `${ico} ${f.kind === 'idea' ? 'Sugestão' : 'Problema'} · ${(f.created_at || '').slice(0, 16).replace('T', ' ')}`;
+        const meta = [f.user_display || 'Anônimo', f.platform, f.app_version ? 'v' + f.app_version : ''].filter(Boolean).join(' · ');
+        const imgs = (f.images || []).map((src, i) => `<img src="${src}" alt="print ${i + 1}" onclick="openFeedbackImage(${i})" style="width:96px;height:96px;object-fit:cover;border-radius:8px;border:1px solid var(--border);cursor:pointer">`).join('');
+        const diag = f.diagnostics ? `<div style="font-weight:700;margin:10px 0 4px">🩺 Diagnóstico &amp; Auditoria</div><pre style="white-space:pre-wrap;word-break:break-word;font-size:.7rem;background:var(--bg);border:1px solid var(--border);border-radius:8px;padding:8px;max-height:260px;overflow:auto">${esc(JSON.stringify(f.diagnostics, null, 2))}</pre>` : '<div style="color:var(--muted);margin-top:8px">Sem diagnóstico anexado.</div>';
+        document.getElementById('fd-body').innerHTML = `
+          <div style="color:var(--muted);margin-bottom:6px">${esc(meta)}${f.contact ? ' · 📬 ' + esc(f.contact) : ''}</div>
+          <div style="white-space:pre-wrap;margin-bottom:8px">${esc(f.message)}</div>
+          ${imgs ? `<div class="row" style="gap:8px;margin-bottom:6px">${imgs}</div>` : ''}
+          ${diag}`;
+        document.getElementById('fd-copy-btn').classList.toggle('hidden', !f.diagnostics);
+        openModal('feedback-detail-modal');
+      } catch (e) { toast(e.message); }
+    }
+
+    async function openFeedbackImage(i) {
+      const src = (state.feedbackDetail?.images || [])[i];
+      if (!src) return;
+      try {
+        const blob = await (await fetch(src)).blob();
+        window.open(URL.createObjectURL(blob), '_blank');
+      } catch { toast('Não foi possível abrir a imagem.'); }
+    }
+
+    async function copyFeedbackDiagnostics() {
+      const f = state.feedbackDetail;
+      if (!f) return;
+      const payload = JSON.stringify({ id: f.id, kind: f.kind, message: f.message, platform: f.platform, app_version: f.app_version, diagnostics: f.diagnostics }, null, 2);
+      toast((await copyPlain(payload)) ? 'Diagnóstico copiado!' : 'Não foi possível copiar.');
+    }
+
+    async function deleteFeedbackReport(id) {
+      if (!confirm('Excluir este relato (e prints/logs anexos)?')) return;
+      try {
+        await api('admin/feedback/' + encodeURIComponent(id), { method: 'DELETE' });
+        toast('Relato excluído.');
+        loadAdminMetrics();
+      } catch (e) { toast(e.message); }
     }
 
     async function saveHouseholdGeminiKey() {
@@ -1910,7 +2182,7 @@
           const dt = (f.created_at || '').slice(0, 16).replace('T', ' ');
           const meta = [f.user_display || 'Anônimo', f.platform, f.app_version ? 'v' + f.app_version : '', dt].filter(Boolean).join(' · ');
           const contact = f.contact ? `<div style="font-size:.72rem;color:var(--blue);margin-top:2px">📬 ${esc(f.contact)}</div>` : '';
-          return `<div style="padding:7px 0;border-bottom:1px solid var(--border)"><div><strong>${ico} ${esc(meta)}</strong></div><div style="color:var(--text);margin-top:2px;white-space:pre-wrap">${esc(f.message)}</div>${contact}</div>`;
+          return `<div style="padding:7px 0;border-bottom:1px solid var(--border)"><div><strong>${ico} ${esc(meta)}</strong></div><div style="color:var(--text);margin-top:2px;white-space:pre-wrap">${esc(f.message)}</div>${contact}<div class="row" style="gap:6px;margin-top:6px">${f.images_count ? `<span class="pill">🖼️ ${f.images_count}</span>` : ''}${f.has_diagnostics ? '<span class="pill blue">🩺 Logs</span>' : ''}<button class="sm" type="button" onclick="openFeedbackDetail('${esc(f.id)}')">🔍 Ver</button><button class="sm danger" type="button" onclick="deleteFeedbackReport('${esc(f.id)}')">🗑️</button></div></div>`;
         }).join('') : '<div style="color:var(--muted)">Nenhum feedback enviado ainda.</div>';
       } catch (e) {
         fbList.innerHTML = `<span style="color:var(--red)">${esc(e.message)}</span>`;
@@ -2122,6 +2394,8 @@
       const aiBtn = document.getElementById('nfce-ai-photo-btn');
       if (gBadge) gBadge.classList.toggle('hidden', !geminiOn);
       if (aiBtn) aiBtn.classList.toggle('hidden', !geminiOn);
+      const gHint = document.getElementById('nfce-gemini-hint');
+      if (gHint) gHint.classList.toggle('hidden', geminiOn);
 
       const tBanner = document.getElementById('nfce-target-banner');
       if (tBanner) {
@@ -2722,7 +2996,7 @@
       if (btn) { btn.disabled = true; btn.textContent = 'Enviando...'; }
       try {
         const res = await api('tunnel/notify-herbie', {method: 'POST'});
-        toast(`Link enviado pelo Herbie (${res.channel || 'ok'})!`);
+        toast(`Link enviado pelo ${res.bot_name || 'bot'} (${res.channel || 'ok'})!`);
       } catch (e) {
         toast(e.message);
       } finally {
@@ -2767,8 +3041,8 @@
       } catch (e) { toast(e.message); }
     }
 
-    window.addEventListener('online', () => { updateNetworkUI(); flushQueue(); });
-    window.addEventListener('offline', updateNetworkUI);
+    window.addEventListener('online', () => { diagLog('net', { online: true }); updateNetworkUI(); flushQueue(); });
+    window.addEventListener('offline', () => { diagLog('net', { online: false }); updateNetworkUI(); });
 
     // PWA Install support (Android/Desktop prompt + iOS Safari guide)
     let deferredInstallPrompt = null;

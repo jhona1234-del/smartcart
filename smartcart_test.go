@@ -1242,6 +1242,11 @@ func TestHerbieTunnelNotification(t *testing.T) {
 	app, h := setupTestApp(t)
 	var received []string
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			w.WriteHeader(http.StatusOK)
+			_, _ = w.Write([]byte(`{"success":true}`))
+			return
+		}
 		var payload map[string]string
 		_ = json.NewDecoder(r.Body).Decode(&payload)
 		received = append(received, payload["message"])
@@ -1474,5 +1479,153 @@ func TestFixedPublicURLDisablesQuickTunnelAndDedupsRestart(t *testing.T) {
 	mu.Unlock()
 	if n2 != 1 {
 		t.Fatalf("expected no duplicate Herbie notification after restart, got %d", n2)
+	}
+}
+
+func doReqKey(t *testing.T, h http.Handler, method, path, key string, body interface{}) *httptest.ResponseRecorder {
+	t.Helper()
+	var buf bytes.Buffer
+	if body != nil {
+		_ = json.NewEncoder(&buf).Encode(body)
+	}
+	req := httptest.NewRequest(method, path, &buf)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-API-Key", key)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	return rec
+}
+
+func TestDynamicIABoTDetectionAndIngressScoping(t *testing.T) {
+	t.Setenv("SUPERVISOR_TOKEN", "")
+	app, h := setupTestApp(t)
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.URL.Path == "/api/status" {
+			_, _ = w.Write([]byte(`{"status":"Online","bot_name":"Jarvis","has_token":true}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"success":true}`))
+	}))
+	defer ts.Close()
+	app.herbieAPIURL = ts.URL + "/api/send_telegram"
+	app.notifyHerbieURL = true
+
+	ingressMe := func(hh http.Handler) map[string]interface{} {
+		req := httptest.NewRequest("GET", "/api/v1/me", nil)
+		req.RemoteAddr = "127.0.0.1:4444"
+		req.Header.Set("X-Ingress-Path", "/api/hassio_ingress/abc")
+		rec := httptest.NewRecorder()
+		hh.ServeHTTP(rec, req)
+		var m map[string]interface{}
+		_ = json.Unmarshal(rec.Body.Bytes(), &m)
+		return m
+	}
+	m := ingressMe(h)
+	if m["is_addon_ingress"] != true || m["iabot_available"] != true || m["iabot_name"] != "Jarvis" || m["herbie_notify_enabled"] != true {
+		t.Fatalf("unexpected ingress /me: %+v", m)
+	}
+
+	rReg := doReq(t, h, "POST", "/api/v1/auth/register", "", map[string]interface{}{
+		"username": "web_user", "display_name": "Web", "password": "SenhaForte123", "accept_terms": true, "household_name": "Casa Web",
+	})
+	var reg struct {
+		Token string `json:"token"`
+	}
+	_ = json.Unmarshal(rReg.Body.Bytes(), &reg)
+	rMe := doReq(t, h, "GET", "/api/v1/me", reg.Token, nil)
+	var me map[string]interface{}
+	_ = json.Unmarshal(rMe.Body.Bytes(), &me)
+	if me["is_addon_ingress"] != false || me["herbie_notify_enabled"] != false {
+		t.Fatalf("web user must not see addon-only features: %+v", me)
+	}
+
+	app2 := newApp(app.db, app.internalKey, true)
+	app2.herbieAPIURL = ""
+	m2 := ingressMe(app2.routes())
+	if m2["iabot_available"] != false || m2["herbie_notify_enabled"] != false {
+		t.Fatalf("expected no IABoT when not configured: %+v", m2)
+	}
+}
+
+func TestFeedbackImagesDiagnosticsAndAdminDetail(t *testing.T) {
+	app, h := setupTestApp(t)
+	rExt := doReq(t, h, "POST", "/api/v1/auth/register", "", map[string]interface{}{
+		"username": "diag_user", "display_name": "Diag", "password": "SenhaForte123", "accept_terms": true, "household_name": "Casa Diag",
+	})
+	var ext struct {
+		Token string `json:"token"`
+	}
+	_ = json.Unmarshal(rExt.Body.Bytes(), &ext)
+
+	rFB := doReq(t, h, "POST", "/api/v1/feedback", ext.Token, map[string]interface{}{
+		"kind": "bug", "message": "Tela travou ao ler nota", "platform": "iOS PWA",
+		"images":              []string{"data:image/jpeg;base64,/9j/4AAQSkZJRg=="},
+		"include_diagnostics": true,
+		"diagnostics": map[string]interface{}{
+			"display_mode": "standalone_pwa",
+			"events": []map[string]interface{}{
+				{"t": "api", "method": "POST", "path": "nfce/parse", "status": 422, "error": "Bearer abc.def.ghi falhou"},
+				{"t": "js_error", "msg": "TypeError: x is undefined AIzaSyFAKEFAKEFAKEFAKEFAKE12345"},
+			},
+		},
+	})
+	if rFB.Code != http.StatusCreated {
+		t.Fatalf("feedback with image failed: %d %s", rFB.Code, rFB.Body.String())
+	}
+	var fbRes struct {
+		ID string `json:"id"`
+	}
+	_ = json.Unmarshal(rFB.Body.Bytes(), &fbRes)
+
+	// invalid image rejected
+	rBad := doReq(t, h, "POST", "/api/v1/feedback", ext.Token, map[string]interface{}{
+		"kind": "bug", "message": "teste", "images": []string{"data:text/html;base64,AAAA"},
+	})
+	if rBad.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for non-image attachment, got %d", rBad.Code)
+	}
+
+	if rc := doReq(t, h, "GET", "/api/v1/admin/feedback/"+fbRes.ID, ext.Token, nil); rc.Code != http.StatusForbidden {
+		t.Fatalf("external expected 403 on feedback detail, got %d", rc.Code)
+	}
+
+	rM := doReqKey(t, h, "GET", "/api/v1/admin/metrics", app.internalKey, nil)
+	var met struct {
+		Recent []struct {
+			ImagesCount int  `json:"images_count"`
+			HasDiag     bool `json:"has_diagnostics"`
+		} `json:"recent_feedback"`
+	}
+	_ = json.Unmarshal(rM.Body.Bytes(), &met)
+	if len(met.Recent) != 1 || met.Recent[0].ImagesCount != 1 || !met.Recent[0].HasDiag {
+		t.Fatalf("unexpected metrics feedback summary: %s", rM.Body.String())
+	}
+
+	rD := doReqKey(t, h, "GET", "/api/v1/admin/feedback/"+fbRes.ID, app.internalKey, nil)
+	if rD.Code != http.StatusOK {
+		t.Fatalf("admin detail failed: %d %s", rD.Code, rD.Body.String())
+	}
+	body := rD.Body.String()
+	if strings.Contains(body, "AIzaSyFAKE") || strings.Contains(body, "abc.def.ghi") {
+		t.Fatalf("secrets leaked in diagnostics: %s", body)
+	}
+	var det struct {
+		Images      []string               `json:"images"`
+		Diagnostics map[string]interface{} `json:"diagnostics"`
+	}
+	_ = json.Unmarshal(rD.Body.Bytes(), &det)
+	if len(det.Images) != 1 || det.Diagnostics["client"] == nil || det.Diagnostics["server"] == nil {
+		t.Fatalf("unexpected detail payload: %s", body)
+	}
+	if _, ok := det.Diagnostics["recent_audit_logs"]; !ok {
+		t.Fatalf("missing recent_audit_logs")
+	}
+
+	if rDel := doReqKey(t, h, "DELETE", "/api/v1/admin/feedback/"+fbRes.ID, app.internalKey, nil); rDel.Code != http.StatusOK {
+		t.Fatalf("delete failed: %d", rDel.Code)
+	}
+	if rGone := doReqKey(t, h, "GET", "/api/v1/admin/feedback/"+fbRes.ID, app.internalKey, nil); rGone.Code != http.StatusNotFound {
+		t.Fatalf("expected 404 after delete, got %d", rGone.Code)
 	}
 }

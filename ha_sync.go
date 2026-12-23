@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"log"
 	"net/http"
 	"os"
@@ -233,7 +234,7 @@ func (app *App) notifyHerbieNewURL(publicURL string, force bool) (string, error)
 	return "", lastErr
 }
 
-func (app *App) notifyAdminFeedback(kind, userDisplay, contact, platform, message string) {
+func (app *App) notifyAdminFeedback(fbID, kind, userDisplay, contact, platform, message string, imagesCount int, errSummary string) {
 	label := "🐛 Bug Reportado"
 	if kind == "idea" {
 		label = "💡 Sugestão de Melhoria"
@@ -252,6 +253,16 @@ func (app *App) notifyAdminFeedback(kind, userDisplay, contact, platform, messag
 		fmt.Fprintf(&b, "📬 **Contato:** %s\n", c)
 	}
 	fmt.Fprintf(&b, "\n%s", strings.TrimSpace(message))
+	if imagesCount > 0 {
+		fmt.Fprintf(&b, "\n\n🖼️ **Anexos:** %d print(s)/imagem(ns) (veja em Família → Métricas & Feedbacks)", imagesCount)
+	}
+	if es := strings.TrimSpace(errSummary); es != "" {
+		if len(es) > 700 {
+			es = es[:700] + "…"
+		}
+		fmt.Fprintf(&b, "\n\n🩺 **Resumo Técnico:**\n%s", es)
+	}
+	fmt.Fprintf(&b, "\n\n🆔 %s", fbID)
 	if _, err := app.sendHerbieMessageToTarget("admin", b.String()); err != nil {
 		log.Printf("SmartCart: aviso de feedback via Herbie (admin) não enviado: %v", err)
 	}
@@ -266,8 +277,8 @@ func (app *App) handleNotifyHerbieTunnel(w http.ResponseWriter, r *http.Request)
 	if !ok {
 		return
 	}
-	if ctx.HouseholdID != DefaultHouseholdID {
-		writeErr(w, http.StatusForbidden, "Notificação via Herbie disponível apenas para a Casa Principal.")
+	if !(ctx.ViaIngress || ctx.ViaAPIKey) || ctx.HouseholdID != DefaultHouseholdID {
+		writeErr(w, http.StatusForbidden, "Aviso via bot disponível apenas pelo add-on no Home Assistant (Casa Principal).")
 		return
 	}
 	u := app.getPublicURL()
@@ -280,9 +291,110 @@ func (app *App) handleNotifyHerbieTunnel(w http.ResponseWriter, r *http.Request)
 		writeErr(w, http.StatusBadGateway, err.Error())
 		return
 	}
+	_, botName := app.detectIABoTStatus()
 	writeJSON(w, http.StatusOK, map[string]interface{}{
-		"status":  "ok",
-		"channel": ch,
-		"url":     u,
+		"status":   "ok",
+		"channel":  ch,
+		"url":      u,
+		"bot_name": botName,
 	})
+}
+
+// probeIABoTStatusURL consulta /api/status do IABoT (timeout curto).
+func probeIABoTStatusURL(statusURL string) (bool, string) {
+	client := &http.Client{Timeout: 1500 * time.Millisecond}
+	resp, err := client.Get(statusURL)
+	if err != nil {
+		return false, ""
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return false, ""
+	}
+	var data map[string]interface{}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&data); err != nil {
+		return false, ""
+	}
+	_, hasStatus := data["status"]
+	name, _ := data["bot_name"].(string)
+	if !hasStatus && strings.TrimSpace(name) == "" {
+		return false, ""
+	}
+	if ht, ok := data["has_token"].(bool); ok && !ht {
+		return false, ""
+	}
+	name = strings.TrimSpace(name)
+	if name == "" {
+		name = "IABoT"
+	}
+	return true, name
+}
+
+func iabotStatusURLFromSendURL(u string) string {
+	u = strings.TrimSpace(u)
+	for _, suf := range []string{"/api/send_telegram", "/api/telegram/send", "/send"} {
+		if strings.HasSuffix(u, suf) {
+			return strings.TrimSuffix(u, suf) + "/api/status"
+		}
+	}
+	return ""
+}
+
+func (app *App) detectIABoTStatus() (bool, string) {
+	app.iabotMu.Lock()
+	if !app.iabotCachedAt.IsZero() && time.Since(app.iabotCachedAt) < 60*time.Second {
+		av, nm := app.iabotAvailable, app.iabotName
+		app.iabotMu.Unlock()
+		return av, nm
+	}
+	app.iabotMu.Unlock()
+
+	available, name := false, ""
+	if custom := strings.TrimSpace(app.herbieAPIURL); custom != "" {
+		available, name = true, "IABoT"
+		if su := iabotStatusURLFromSendURL(custom); su != "" {
+			if ok, n := probeIABoTStatusURL(su); ok {
+				name = n
+			}
+		}
+	} else if token := os.Getenv("SUPERVISOR_TOKEN"); token != "" {
+		req, err := http.NewRequest(http.MethodGet, app.supervisorBase()+"/core/api/states/sensor.iabot_status", nil)
+		if err == nil {
+			req.Header.Set("Authorization", "Bearer "+token)
+			client := &http.Client{Timeout: 1500 * time.Millisecond}
+			if resp, err := client.Do(req); err == nil {
+				if resp.StatusCode == http.StatusOK {
+					var st struct {
+						State      string                 `json:"state"`
+						Attributes map[string]interface{} `json:"attributes"`
+					}
+					if json.NewDecoder(io.LimitReader(resp.Body, 64<<10)).Decode(&st) == nil {
+						s := strings.ToLower(strings.TrimSpace(st.State))
+						if s != "" && s != "unavailable" && s != "unknown" {
+							available = true
+							name, _ = st.Attributes["bot_name"].(string)
+							name = strings.TrimSpace(name)
+							if name == "" {
+								name = "IABoT"
+							}
+						}
+					}
+				}
+				_ = resp.Body.Close()
+			}
+		}
+		if !available {
+			for _, su := range []string{"http://172.30.32.1:8099/api/status", "http://127.0.0.1:8099/api/status"} {
+				if ok, n := probeIABoTStatusURL(su); ok {
+					available, name = true, n
+					break
+				}
+			}
+		}
+	}
+
+	app.iabotMu.Lock()
+	app.iabotAvailable, app.iabotName, app.iabotCachedAt = available, name, time.Now()
+	app.iabotMu.Unlock()
+	return available, name
 }

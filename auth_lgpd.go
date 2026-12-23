@@ -649,6 +649,18 @@ func (app *App) handleMe(w http.ResponseWriter, r *http.Request) {
 	if ctx.Role == "owner" && gMasked != "" {
 		resp["gemini_key_masked"] = gMasked
 	}
+	if ctx.ViaIngress && ctx.HouseholdID == DefaultHouseholdID {
+		iabotAvail, iabotName := app.detectIABoTStatus()
+		resp["is_addon_ingress"] = true
+		resp["iabot_available"] = iabotAvail
+		resp["iabot_name"] = iabotName
+		resp["herbie_notify_enabled"] = app.notifyHerbieURL && iabotAvail
+	} else {
+		resp["is_addon_ingress"] = false
+		resp["iabot_available"] = false
+		resp["iabot_name"] = ""
+		resp["herbie_notify_enabled"] = false
+	}
 
 	if ctx.Status == "approved" && ctx.HouseholdID != "" {
 		var code string
@@ -1145,12 +1157,15 @@ func (app *App) handleFeedback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Kind     string `json:"kind"`
-		Message  string `json:"message"`
-		Contact  string `json:"contact"`
-		Platform string `json:"platform"`
+		Kind               string          `json:"kind"`
+		Message            string          `json:"message"`
+		Contact            string          `json:"contact"`
+		Platform           string          `json:"platform"`
+		Images             []string        `json:"images"`
+		IncludeDiagnostics bool            `json:"include_diagnostics"`
+		Diagnostics        json.RawMessage `json:"diagnostics"`
 	}
-	if err := decodeJSONBodyWithLimit(w, r, &req, 16<<10); err != nil {
+	if err := decodeJSONBodyWithLimit(w, r, &req, 5<<20); err != nil {
 		writeErr(w, http.StatusBadRequest, "JSON inválido")
 		return
 	}
@@ -1176,17 +1191,87 @@ func (app *App) handleFeedback(w http.ResponseWriter, r *http.Request) {
 		userDisp = ctx.DisplayName
 		houseID = ctx.HouseholdID
 	}
+	if len(req.Images) > 3 {
+		writeErr(w, http.StatusBadRequest, "Anexe no máximo 3 imagens.")
+		return
+	}
+	imagesList := make([]string, 0, len(req.Images))
+	for _, im := range req.Images {
+		im = strings.TrimSpace(im)
+		if im == "" {
+			continue
+		}
+		low := strings.ToLower(im[:minInt(len(im), 24)])
+		okType := strings.HasPrefix(low, "data:image/png") || strings.HasPrefix(low, "data:image/jpeg") || strings.HasPrefix(low, "data:image/jpg") || strings.HasPrefix(low, "data:image/webp") || strings.HasPrefix(low, "data:image/gif")
+		if !okType || len(im) > 1_600_000 {
+			writeErr(w, http.StatusBadRequest, "Imagem inválida ou grande demais (máx. ~1,2 MB cada; PNG/JPEG/WebP/GIF).")
+			return
+		}
+		imagesList = append(imagesList, im)
+	}
+	imagesJSON := "[]"
+	if len(imagesList) > 0 {
+		if b, err := json.Marshal(imagesList); err == nil {
+			imagesJSON = string(b)
+		}
+	}
+
 	fbID := newID("fb")
 	now := nowBRT().Format(time.RFC3339)
+
+	diagnosticsJSON := ""
+	errSummary := ""
+	if kind == "bug" || req.IncludeDiagnostics || len(req.Diagnostics) > 0 {
+		var clientObj interface{}
+		if len(req.Diagnostics) > 0 && len(req.Diagnostics) <= 64<<10 {
+			cleaned := redactSecretsText(string(req.Diagnostics))
+			if json.Unmarshal([]byte(cleaned), &clientObj) != nil {
+				clientObj = cleaned
+			}
+		}
+		audit := make([]map[string]string, 0)
+		if ctx.Authenticated && ctx.HouseholdID != "" {
+			if aRows, err := app.db.Query(
+				`SELECT created_at, user_name, action, details FROM audit_logs WHERE household_id = ? ORDER BY id DESC LIMIT 15`,
+				ctx.HouseholdID,
+			); err == nil {
+				for aRows.Next() {
+					var ca, un, ac, de string
+					if aRows.Scan(&ca, &un, &ac, &de) == nil {
+						audit = append(audit, map[string]string{"created_at": ca, "user_name": un, "action": ac, "details": redactSecretsText(de)})
+					}
+				}
+				_ = aRows.Close()
+			}
+		}
+		env := map[string]interface{}{
+			"client": clientObj,
+			"server": map[string]interface{}{
+				"received_at":   now,
+				"app_version":   AppVersion,
+				"authenticated": ctx.Authenticated,
+				"via_ingress":   ctx.ViaIngress,
+				"household_id":  ctx.HouseholdID,
+				"role":          ctx.Role,
+				"tunnel_active": app.getPublicURL() != "",
+			},
+			"recent_audit_logs": audit,
+		}
+		if b, err := json.Marshal(env); err == nil {
+			diagnosticsJSON = string(b)
+		}
+		errSummary = summarizeClientErrors(clientObj)
+	}
+
 	if _, err := app.db.Exec(
-		`INSERT INTO feedback_reports (id, household_id, user_display, kind, message, contact, app_version, platform, created_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		fbID, houseID, userDisp, kind, msg, contact, AppVersion, platform, now,
+		`INSERT INTO feedback_reports (id, household_id, user_display, kind, message, contact, app_version, platform, images_json, diagnostics_json, created_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		fbID, houseID, userDisp, kind, msg, contact, AppVersion, platform, imagesJSON, diagnosticsJSON, now,
 	); err != nil {
 		writeErr(w, http.StatusInternalServerError, "Erro ao registrar feedback")
 		return
 	}
-	go app.notifyAdminFeedback(kind, userDisp, contact, platform, msg)
+	go app.notifyAdminFeedback(fbID, kind, userDisp, contact, platform, msg, len(imagesList), errSummary)
 	writeJSON(w, http.StatusCreated, map[string]interface{}{
 		"status":  "ok",
 		"id":      fbID,
@@ -1242,10 +1327,14 @@ func (app *App) handleAdminMetrics(w http.ResponseWriter, r *http.Request) {
 		AppVersion  string `json:"app_version"`
 		Platform    string `json:"platform"`
 		CreatedAt   string `json:"created_at"`
+		ImagesCount int    `json:"images_count"`
+		HasDiag     bool   `json:"has_diagnostics"`
 	}
 	recent := make([]feedbackItem, 0)
 	rows, err := app.db.Query(
-		`SELECT id, kind, message, contact, user_display, app_version, platform, created_at
+		`SELECT id, kind, message, contact, user_display, app_version, platform, created_at,
+		        CASE WHEN images_json IS NULL OR images_json = '' THEN 0 ELSE json_array_length(images_json) END,
+		        CASE WHEN diagnostics_json <> '' THEN 1 ELSE 0 END
 		 FROM feedback_reports
 		 ORDER BY created_at DESC
 		 LIMIT 15`,
@@ -1254,7 +1343,9 @@ func (app *App) handleAdminMetrics(w http.ResponseWriter, r *http.Request) {
 		defer rows.Close()
 		for rows.Next() {
 			var it feedbackItem
-			if err := rows.Scan(&it.ID, &it.Kind, &it.Message, &it.Contact, &it.UserDisplay, &it.AppVersion, &it.Platform, &it.CreatedAt); err == nil {
+			var hasDiag int
+			if err := rows.Scan(&it.ID, &it.Kind, &it.Message, &it.Contact, &it.UserDisplay, &it.AppVersion, &it.Platform, &it.CreatedAt, &it.ImagesCount, &hasDiag); err == nil {
+				it.HasDiag = hasDiag == 1
 				recent = append(recent, it)
 			}
 		}
@@ -1273,4 +1364,119 @@ func (app *App) handleAdminMetrics(w http.ResponseWriter, r *http.Request) {
 		"feedback_count":             feedbackCount,
 		"recent_feedback":            recent,
 	})
+}
+
+var (
+	reSecretAIza   = regexp.MustCompile(`AIza[0-9A-Za-z_-]{16,}`)
+	reSecretBearer = regexp.MustCompile(`(?i)bearer\s+[A-Za-z0-9._~+/=-]+`)
+)
+
+func redactSecretsText(s string) string {
+	s = reSecretAIza.ReplaceAllString(s, "[REDACTED]")
+	return reSecretBearer.ReplaceAllString(s, "Bearer [REDACTED]")
+}
+
+func minInt(a, b int) int {
+	if a < b {
+		return a
+	}
+	return b
+}
+
+// summarizeClientErrors extrai erros JS e chamadas HTTP com falha dos eventos do cliente.
+func summarizeClientErrors(client interface{}) string {
+	m, ok := client.(map[string]interface{})
+	if !ok {
+		return ""
+	}
+	events, _ := m["events"].([]interface{})
+	var lines []string
+	for _, e := range events {
+		ev, ok := e.(map[string]interface{})
+		if !ok {
+			continue
+		}
+		t, _ := ev["t"].(string)
+		switch t {
+		case "js_error", "console_error":
+			msg, _ := ev["msg"].(string)
+			if msg != "" {
+				lines = append(lines, "• "+t+": "+msg)
+			}
+		case "api":
+			st, _ := ev["status"].(float64)
+			if st == 0 || st >= 400 {
+				meth, _ := ev["method"].(string)
+				path, _ := ev["path"].(string)
+				em, _ := ev["error"].(string)
+				lines = append(lines, fmt.Sprintf("• API %s %s → %d %s", meth, path, int(st), em))
+			}
+		}
+	}
+	if len(lines) > 5 {
+		lines = lines[len(lines)-5:]
+	}
+	return strings.Join(lines, "\n")
+}
+
+func (app *App) handleAdminFeedbackByID(w http.ResponseWriter, r *http.Request) {
+	ctx, ok := app.requireApprovedHousehold(w, r)
+	if !ok {
+		return
+	}
+	if ctx.HouseholdID != DefaultHouseholdID || ctx.Role != "owner" {
+		writeErr(w, http.StatusForbidden, "Disponível apenas para o administrador da instância.")
+		return
+	}
+	id := strings.TrimSpace(strings.TrimPrefix(r.URL.Path, "/api/v1/admin/feedback/"))
+	if id == "" || strings.Contains(id, "/") {
+		writeErr(w, http.StatusNotFound, "Relato não encontrado")
+		return
+	}
+	switch r.Method {
+	case http.MethodGet:
+		var fb struct {
+			ID, Kind, Message, Contact, UserDisplay, AppVersion, Platform, CreatedAt string
+			ImagesJSON, DiagJSON                                                   string
+		}
+		err := app.db.QueryRow(
+			`SELECT id, kind, message, contact, user_display, app_version, platform, created_at, images_json, diagnostics_json
+			 FROM feedback_reports WHERE id = ?`, id,
+		).Scan(&fb.ID, &fb.Kind, &fb.Message, &fb.Contact, &fb.UserDisplay, &fb.AppVersion, &fb.Platform, &fb.CreatedAt, &fb.ImagesJSON, &fb.DiagJSON)
+		if err != nil {
+			writeErr(w, http.StatusNotFound, "Relato não encontrado")
+			return
+		}
+		images := []string{}
+		_ = json.Unmarshal([]byte(fb.ImagesJSON), &images)
+		var diag interface{}
+		if fb.DiagJSON != "" {
+			_ = json.Unmarshal([]byte(fb.DiagJSON), &diag)
+		}
+		writeJSON(w, http.StatusOK, map[string]interface{}{
+			"id":           fb.ID,
+			"kind":         fb.Kind,
+			"message":      fb.Message,
+			"contact":      fb.Contact,
+			"user_display": fb.UserDisplay,
+			"app_version":  fb.AppVersion,
+			"platform":     fb.Platform,
+			"created_at":   fb.CreatedAt,
+			"images":       images,
+			"diagnostics":  diag,
+		})
+	case http.MethodDelete:
+		res, err := app.db.Exec(`DELETE FROM feedback_reports WHERE id = ?`, id)
+		if err != nil {
+			writeErr(w, http.StatusInternalServerError, "Erro ao excluir relato")
+			return
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			writeErr(w, http.StatusNotFound, "Relato não encontrado")
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]interface{}{"status": "deleted"})
+	default:
+		writeErr(w, http.StatusMethodNotAllowed, "Método não permitido")
+	}
 }

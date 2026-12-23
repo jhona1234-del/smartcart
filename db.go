@@ -15,7 +15,7 @@ import (
 )
 
 const (
-	AppVersion           = "1.3.3"
+	AppVersion           = "1.3.4"
 	DefaultHouseholdID   = "casa-principal"
 	DefaultHouseholdName = "Casa Principal"
 	TermsVersion         = "2026-12-17"
@@ -230,6 +230,8 @@ func createSchema(db *sql.DB) error {
 			contact TEXT NOT NULL DEFAULT '',
 			app_version TEXT NOT NULL DEFAULT '',
 			platform TEXT NOT NULL DEFAULT '',
+			images_json TEXT NOT NULL DEFAULT '[]',
+			diagnostics_json TEXT NOT NULL DEFAULT '',
 			created_at TEXT NOT NULL
 		);`,
 		`CREATE INDEX IF NOT EXISTS idx_list_household ON shopping_list_items(household_id, checked);`,
@@ -279,6 +281,8 @@ func migrateSchema(db *sql.DB) error {
 		{"stores", "cnpj", "TEXT NOT NULL DEFAULT ''"},
 		{"stores", "legal_name", "TEXT NOT NULL DEFAULT ''"},
 		{"households", "gemini_api_key", "TEXT NOT NULL DEFAULT ''"},
+		{"feedback_reports", "images_json", "TEXT NOT NULL DEFAULT '[]'"},
+		{"feedback_reports", "diagnostics_json", "TEXT NOT NULL DEFAULT ''"},
 	}
 	for _, c := range cols {
 		if err := ensureColumn(db, c[0], c[1], c[2]); err != nil {

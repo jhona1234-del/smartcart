@@ -43,6 +43,10 @@ type App struct {
 	supervisorBaseURL  string
 	httpClient         *http.Client
 	allowTestNFCeHosts bool
+	iabotMu            sync.Mutex
+	iabotCachedAt      time.Time
+	iabotAvailable     bool
+	iabotName          string
 	tunnelMu           sync.RWMutex
 	publicURL          string
 	lastNotifiedURL    string
@@ -131,6 +135,7 @@ func (app *App) routes() http.Handler {
 	mux.HandleFunc("/api/v1/households/gemini-key", app.handleHouseholdGeminiKey)
 	mux.HandleFunc("/api/v1/feedback", app.handleFeedback)
 	mux.HandleFunc("/api/v1/admin/metrics", app.handleAdminMetrics)
+	mux.HandleFunc("/api/v1/admin/feedback/", app.handleAdminFeedbackByID)
 	mux.HandleFunc("/api/v1/lgpd/export", app.handleLGPDExport)
 	mux.HandleFunc("/api/v1/lgpd/account", app.handleLGPDDeleteAccount)
 	mux.HandleFunc("/api/v1/audit", app.handleAuditLogs)
